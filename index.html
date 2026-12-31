@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Kali Marg v2 — Cinema PBR 3D Town Simulation</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23121619'/><path d='M8 22L16 10l8 12z' fill='%23d4ab6f'/></svg>" />
+</head>
+<body>
+  <div id="simRoot">
+    <canvas id="gl" class="view" tabindex="0"></canvas>
+    <div id="vignette"></div>
+    <div id="errorBanner"></div>
+
+    <div id="topBar">
+      <div class="titleBlock">
+        <div class="titleMain">Kali Marg</div>
+        <div class="titleSub">Cinema PBR Valley · Three.js · Bloom · FROM Vibe</div>
+      </div>
+      <div id="topRight">
+        <div id="statusChip">
+          <span id="clockOut">07:45</span>
+          <span class="stSep">·</span>
+          <span id="weatherOut">Mist</span>
+          <span class="stSep">·</span>
+          <span id="engineOut">3D PBR</span>
+        </div>
+        <div id="hintChip">Drag to orbit · Scroll to zoom · WASD walk · M map</div>
+      </div>
+    </div>
+
+    <div id="inspectorWrap" aria-hidden="true">
+      <div id="statsHost"></div>
+      <div id="guiHost"></div>
+    </div>
+
+    <div id="dock">
+      <div class="dockRow">
+        <div class="camGroup" id="camBtns">
+          <button class="btn active" data-cam="drone">Overview</button>
+          <button class="btn" data-cam="highway">Highway</button>
+          <button class="btn" data-cam="kothi">Colony Kothi</button>
+          <button class="btn" data-cam="diner">Diner</button>
+          <button class="btn" data-cam="chowki">Chowki &amp; Clinic</button>
+          <button class="btn" data-cam="school">School &amp; Mandir</button>
+          <button class="btn" data-cam="fuel">Petrol</button>
+          <button class="btn" data-cam="fallen">Fallen Tree</button>
+          <button class="btn" data-cam="lighthouse">Lighthouse</button>
+          <button class="btn" data-cam="lake">Lake</button>
+          <button class="btn" data-cam="graveyard">Graveyard</button>
+          <button class="btn" data-cam="walk">Street Walk</button>
+        </div>
+      </div>
+      <div class="dockRow">
+        <div class="sliderWrap">
+          <span>Sun</span>
+          <input id="timeSlider" type="range" min="0" max="24" step="0.05" value="7.75" />
+          <span id="phaseOut">Misty Morning</span>
+        </div>
+        <div class="simGroup">
+          <button class="btn" id="btnTour">Tour</button>
+          <button class="btn" id="btnMap">Town Map</button>
+          <button class="btn" id="btnWeather">Mist</button>
+          <button class="btn" id="btnAudio">Sound Off</button>
+          <button class="btn active" id="btnCycle">Cycle</button>
+          <button class="btn active" id="btnTraffic">Traffic</button>
+          <button class="btn" id="btnInspector">Inspector</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="mapModal">
+      <div class="mapCard">
+        <div class="mapHead">
+          <span>Kali Marg Blueprint <small>Click any landmark to fly there</small></span>
+          <button class="btn" id="btnCloseMap">Close</button>
+        </div>
+        <canvas id="mapCanvas" width="720" height="300"></canvas>
+        <div class="mapLeg">
+          <span><i style="background:#d9b878"></i>Main Houses &amp; Kothi</span>
+          <span><i style="background:#cf6a46"></i>Diner / Petrol Pump</span>
+          <span><i style="background:#5a84ba"></i>Police Chowki / School</span>
+          <span><i style="background:#4f9e73"></i>Swasthya Clinic</span>
+          <span><i style="background:#f2eed6"></i>Lighthouse / Tower</span>
+          <span><i style="background:#4cb8c4"></i>Farway Tree</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
