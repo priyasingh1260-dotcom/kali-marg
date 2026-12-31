@@ -1,0 +1,2404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Kali Marg — FROM-Style Indian Town (3D Open World)</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23161c20'/><circle cx='16' cy='16' r='8' fill='%23e5a64a'/></svg>" />
+<style>
+  :root {
+    --hud-bg: rgba(14, 18, 22, 0.72);
+    --hud-bg-strong: rgba(11, 14, 18, 0.88);
+    --hud-border: rgba(255, 255, 255, 0.14);
+    --hud-text: #f1efe9;
+    --hud-muted: rgba(235, 232, 222, 0.68);
+    --accent: #e5a64a;
+    --safe: #4fd18b;
+    --danger: #e2554f;
+    --teal: #4cc9d6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #141a1d; color: var(--hud-text);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    touch-action: none;
+  }
+  #glcanvas {
+    position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+    cursor: grab;
+  }
+  #glcanvas:active { cursor: grabbing; }
+
+  #dangerVignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(circle at center, transparent 48%, rgba(155, 18, 18, 0.72) 100%);
+    opacity: 0; transition: opacity 0.25s ease;
+  }
+  #loopFlash {
+    position: fixed; inset: 0; pointer-events: none; z-index: 6;
+    background: radial-gradient(circle at center, rgba(210, 220, 225, 0.35), rgba(160, 178, 186, 0.78));
+    opacity: 0; transition: opacity 0.35s ease;
+  }
+
+  /* Top-Left Brand Chip */
+  #brandHud {
+    position: fixed; top: 14px; left: 14px; z-index: 12;
+    display: flex; align-items: center; gap: 10px;
+    background: var(--hud-bg); backdrop-filter: blur(10px);
+    border: 1px solid var(--hud-border); border-radius: 12px;
+    padding: 8px 13px;
+  }
+  .brand-dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 10px var(--accent);
+    flex-shrink: 0;
+  }
+  #brandTitle { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  #zoneLabel { font-size: 11px; color: var(--hud-muted); margin-top: 1px; }
+
+  /* Top-Right Status + Controls */
+  #topRightHud {
+    position: fixed; top: 14px; right: 14px; z-index: 12;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  }
+  .hud-row {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end;
+  }
+  .pill {
+    background: var(--hud-bg); backdrop-filter: blur(10px);
+    border: 1px solid var(--hud-border); border-radius: 10px;
+    padding: 6px 10px; font-size: 12px; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  button.pill {
+    color: var(--hud-text); cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  }
+  button.pill:hover { background: rgba(34, 42, 48, 0.9); border-color: rgba(255,255,255,0.28); }
+  button.pill:active { transform: scale(0.96); }
+  .pill.accent { color: var(--accent); border-color: rgba(229,166,74,0.4); }
+  .pill.safe { color: var(--safe); border-color: rgba(79,209,139,0.45); }
+  .pill.danger { color: var(--danger); border-color: rgba(226,85,79,0.5); }
+
+  .hp-wrap {
+    width: 78px; height: 6px; border-radius: 99px;
+    background: rgba(255,255,255,0.14); overflow: hidden;
+  }
+  #hpBar { display: block; height: 100%; width: 100%; background: var(--safe); transition: width 0.2s, background 0.2s; }
+
+  /* GTA Circular Mini-map */
+  #minimapWrap {
+    position: fixed; bottom: 16px; left: 16px; z-index: 12;
+    width: 164px; height: 164px; border-radius: 50%;
+    background: var(--hud-bg-strong);
+    border: 2px solid rgba(241,239,233,0.28);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.48), inset 0 0 18px rgba(0,0,0,0.45);
+    overflow: hidden; cursor: pointer;
+  }
+  #minimapCanvas { width: 100%; height: 100%; display: block; }
+  #compassN {
+    position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+    font-size: 10px; font-weight: 800; color: var(--accent);
+    text-shadow: 0 1px 4px #000; pointer-events: none; letter-spacing: 0.08em;
+  }
+  #minimapHint {
+    position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%);
+    font-size: 9px; color: rgba(255,255,255,0.6); pointer-events: none;
+    text-shadow: 0 1px 3px #000; white-space: nowrap;
+  }
+
+  /* Speedometer when driving */
+  #speedo {
+    position: fixed; bottom: 20px; right: 18px; z-index: 12;
+    background: var(--hud-bg); backdrop-filter: blur(10px);
+    border: 1px solid var(--hud-border); border-radius: 12px;
+    padding: 8px 14px; display: none; align-items: baseline; gap: 6px;
+  }
+  #speedVal { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1; }
+  #speedUnit { font-size: 11px; color: var(--hud-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  #carName { font-size: 11px; color: var(--hud-text); font-weight: 600; margin-left: 8px; opacity: 0.85; }
+
+  /* Bottom-Center Prompt & Toast */
+  #interactPrompt {
+    position: fixed; bottom: 92px; left: 50%; transform: translateX(-50%);
+    z-index: 14; display: none; align-items: center; gap: 8px;
+    background: var(--hud-bg-strong); backdrop-filter: blur(12px);
+    border: 1px solid rgba(229,166,74,0.55); border-radius: 12px;
+    padding: 9px 15px; font-size: 13px; font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    cursor: pointer; white-space: nowrap;
+  }
+  .keycap {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 24px; height: 22px; padding: 0 6px;
+    background: var(--accent); color: #16181a; border-radius: 5px;
+    font-size: 12px; font-weight: 800;
+  }
+  #toast {
+    position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+    z-index: 18; pointer-events: none;
+    background: var(--hud-bg-strong); backdrop-filter: blur(12px);
+    border: 1px solid var(--hud-border); border-radius: 10px;
+    padding: 8px 16px; font-size: 13px; font-weight: 600;
+    opacity: 0; transition: opacity 0.25s ease, transform 0.25s ease;
+    text-align: center; max-width: 90vw;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(4px); }
+
+  /* Compact Key Legend (Bottom-Right when on foot) */
+  #controlsBar {
+    position: fixed; bottom: 16px; right: 16px; z-index: 11;
+    display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; max-width: 340px;
+    background: rgba(12,16,20,0.56); backdrop-filter: blur(6px);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 10px;
+    padding: 6px 10px; font-size: 11px; color: var(--hud-muted);
+  }
+  #controlsBar kbd {
+    background: rgba(255,255,255,0.14); color: var(--hud-text);
+    border-radius: 4px; padding: 1px 5px; font-size: 10px; font-weight: 700; margin-right: 2px;
+    font-family: inherit;
+  }
+
+  /* Full Map Overlay */
+  #mapModal {
+    position: fixed; inset: 0; z-index: 30; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(8, 11, 14, 0.78); backdrop-filter: blur(8px);
+    padding: 16px;
+  }
+  #mapModal.open { display: flex; }
+  .map-card {
+    width: min(760px, 100%); background: #141a1e;
+    border: 1px solid rgba(255,255,255,0.18); border-radius: 16px;
+    overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+  }
+  .map-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.1);
+  }
+  .map-header h2 { font-size: 15px; font-weight: 700; letter-spacing: 0.04em; }
+  .map-header p { font-size: 11px; color: var(--hud-muted); }
+  #fullMapCanvas { width: 100%; height: auto; aspect-ratio: 16 / 10; display: block; cursor: crosshair; background: #1a231c; }
+  .map-legend {
+    display: flex; flex-wrap: wrap; gap: 10px 14px;
+    padding: 10px 16px; border-top: 1px solid rgba(255,255,255,0.1);
+    font-size: 11px; color: var(--hud-muted);
+  }
+  .lg { display: inline-flex; align-items: center; gap: 5px; }
+  .lg-sw { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+  /* Start Intro / Death Overlay */
+  #introOverlay, #deathOverlay {
+    position: fixed; inset: 0; z-index: 40;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(180deg, rgba(10,14,17,0.42), rgba(10,14,17,0.82));
+    backdrop-filter: blur(4px); padding: 20px;
+  }
+  #deathOverlay { display: none; background: rgba(45, 8, 8, 0.72); }
+  .intro-box {
+    max-width: 440px; width: 100%;
+    background: rgba(14, 18, 22, 0.86);
+    border: 1px solid rgba(255,255,255,0.18); border-radius: 18px;
+    padding: 26px 24px; text-align: center;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+  }
+  .intro-kicker {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 6px;
+  }
+  .intro-box h1 { font-size: 28px; font-weight: 800; letter-spacing: 0.04em; margin-bottom: 10px; }
+  .intro-box p { font-size: 13px; color: var(--hud-muted); line-height: 1.55; margin-bottom: 18px; }
+  .intro-tags {
+    display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 20px;
+  }
+  .intro-tags span {
+    font-size: 11px; padding: 4px 9px; border-radius: 99px;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);
+    color: var(--hud-text);
+  }
+  .btn-primary {
+    background: var(--accent); color: #16181a; border: none;
+    border-radius: 11px; padding: 12px 26px; font-size: 14px; font-weight: 800;
+    cursor: pointer; letter-spacing: 0.03em; transition: transform 0.12s, filter 0.15s;
+  }
+  .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .btn-primary:active { transform: scale(0.97); }
+
+  /* Touch Controls */
+  #touchPad {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    z-index: 15; display: none; gap: 8px; align-items: center;
+  }
+  .touch-btn {
+    width: 44px; height: 44px; border-radius: 12px;
+    background: rgba(16,20,24,0.72); border: 1px solid rgba(255,255,255,0.22);
+    color: var(--hud-text); font-size: 16px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  @media (max-width: 720px) {
+    #minimapWrap { width: 120px; height: 120px; bottom: 12px; left: 12px; }
+    #controlsBar { display: none; }
+    #touchPad { display: flex; }
+    #speedo { bottom: 72px; right: 12px; }
+    #brandHud { padding: 6px 10px; }
+    #interactPrompt { bottom: 142px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="glcanvas"></canvas>
+<div id="dangerVignette"></div>
+<div id="loopFlash"></div>
+
+<div id="brandHud">
+  <span class="brand-dot" id="phaseDot"></span>
+  <div>
+    <div id="brandTitle">Kali Marg</div>
+    <div id="zoneLabel">Main Highway · Town Center</div>
+  </div>
+</div>
+
+<div id="topRightHud">
+  <div class="hud-row">
+    <div class="pill" id="clockPill">☀ 11:30</div>
+    <div class="pill accent" id="talismanPill">◈ 0/3</div>
+    <div class="pill" id="safePill">⌂ 0 Safe</div>
+    <div class="pill">HP <span class="hp-wrap"><span id="hpBar"></span></span></div>
+  </div>
+  <div class="hud-row">
+    <button class="pill" id="btnTime" title="Cycle Time (T)">Day (T)</button>
+    <button class="pill" id="btnCam" title="Switch Camera (V)">Cam (V)</button>
+    <button class="pill" id="btnLight" title="Flashlight (L)">Light (L)</button>
+    <button class="pill" id="btnMap" title="Full Map (M)">Map (M)</button>
+    <button class="pill" id="btnMute" title="Mute Audio">🔊</button>
+  </div>
+</div>
+
+<div id="minimapWrap" title="Click to open full map (M)">
+  <canvas id="minimapCanvas" width="328" height="328"></canvas>
+  <div id="compassN">N</div>
+  <div id="minimapHint">Click · M</div>
+</div>
+
+<div id="speedo">
+  <span id="speedVal">0</span>
+  <span id="speedUnit">km/h</span>
+  <span id="carName">Ambassador</span>
+</div>
+
+<div id="interactPrompt"><span class="keycap">E</span><span id="interactText">Interact</span></div>
+<div id="toast"></div>
+
+<div id="controlsBar">
+  <span><kbd>WASD</kbd> Move/Drive</span>
+  <span><kbd>Drag</kbd> Orbit</span>
+  <span><kbd>F</kbd> Car</span>
+  <span><kbd>E</kbd> Use</span>
+  <span><kbd>Shift</kbd> Run</span>
+  <span><kbd>T</kbd> Time</span>
+  <span><kbd>V</kbd> Cam</span>
+  <span><kbd>M</kbd> Map</span>
+</div>
+
+<div id="touchPad">
+  <button class="touch-btn" data-key="KeyA">◀</button>
+  <button class="touch-btn" data-key="KeyW">▲</button>
+  <button class="touch-btn" data-key="KeyS">▼</button>
+  <button class="touch-btn" data-key="KeyD">▶</button>
+  <button class="touch-btn" data-act="car">🚗</button>
+</div>
+
+<div id="mapModal">
+  <div class="map-card">
+    <div class="map-header">
+      <div>
+        <h2>Kali Marg — Valley Map</h2>
+        <p>Kisi bhi landmark par click karke seedha wahan fast-travel karo (ya M se band karo)</p>
+      </div>
+      <button class="pill" id="btnCloseMap">✕ Close</button>
+    </div>
+    <canvas id="fullMapCanvas" width="800" height="500"></canvas>
+    <div class="map-legend">
+      <span class="lg"><i class="lg-sw" style="background:#e5a64a"></i>Kavach / Talisman</span>
+      <span class="lg"><i class="lg-sw" style="background:#4fd18b"></i>Safe House (Sealed)</span>
+      <span class="lg"><i class="lg-sw" style="background:#53c6ff"></i>Drivable Car</span>
+      <span class="lg"><i class="lg-sw" style="background:#4cc9d6"></i>Farway Tree (Teleport)</span>
+      <span class="lg"><i class="lg-sw" style="background:#e2554f"></i>Night Monster</span>
+      <span class="lg"><i class="lg-sw" style="background:#f5f0d6"></i>Lighthouse / Tower</span>
+    </div>
+  </div>
+</div>
+
+<div id="introOverlay">
+  <div class="intro-box">
+    <div class="intro-kicker">FROM-Inspired 3D Open World</div>
+    <h1>Kali Marg</h1>
+    <p>Clean looping asphalt highway, Indian-style pastel houses with verandas &amp; <em>chhat</em> terraces, hill-top <strong>Colony Kothi</strong>, aur ghane jungle mein chhupi <strong>Farway Trees</strong>. Raat hone se pehle Kavach (Talisman) uthao aur ghar seal karo — warna bahar woh aa jaate hain.</p>
+    <div class="intro-tags">
+      <span>Clean Looping Road</span>
+      <span>Indian Houses + Verandas</span>
+      <span>Drivable Ambassador &amp; Jeep</span>
+      <span>Day / Night + Monsters</span>
+      <span>GTA Mini-Map</span>
+    </div>
+    <button class="btn-primary" id="btnStart">Town Mein Enter Karo →</button>
+  </div>
+</div>
+
+<div id="deathOverlay">
+  <div class="intro-box">
+    <div class="intro-kicker" style="color:var(--danger)">Night Claimed You</div>
+    <h1>Caught in the Dark</h1>
+    <p>Raat ko bina Talisman (Kavach) ke bahar rukna khatarnak hai. Police Chowki ke paas respawn karke dobara try karo — ya ghar seal karke andar chhupo.</p>
+    <button class="btn-primary" id="btnRespawn">Police Chowki par Respawn</button>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+// ============================================================
+// 1. MATH UTILITIES (Column-Major Mat4 for WebGL)
+// ============================================================
+const M4 = {
+  id() {
+    return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+  },
+  mul(a, b) {
+    const o = new Float32Array(16);
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 4; j++) {
+        o[i*4+j] = a[j]*b[i*4] + a[4+j]*b[i*4+1] + a[8+j]*b[i*4+2] + a[12+j]*b[i*4+3];
+      }
+    }
+    return o;
+  },
+  perspective(fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy * 0.5);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f/aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far+near)*nf, -1,
+      0, 0, (2*far*near)*nf, 0
+    ]);
+  },
+  lookAt(eye, target, up) {
+    let zx = eye[0]-target[0], zy = eye[1]-target[1], zz = eye[2]-target[2];
+    let zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
+    let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+    let xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
+    const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+    return new Float32Array([
+      xx, yx, zx, 0,
+      xy, yy, zy, 0,
+      xz, yz, zz, 0,
+      -(xx*eye[0]+xy*eye[1]+xz*eye[2]),
+      -(yx*eye[0]+yy*eye[1]+yz*eye[2]),
+      -(zx*eye[0]+zy*eye[1]+zz*eye[2]),
+      1
+    ]);
+  },
+  trs(tx, ty, tz, ry, sx, sy, sz) {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    return new Float32Array([
+      c*sx, 0, -s*sx, 0,
+      0, sy, 0, 0,
+      s*sz, 0, c*sz, 0,
+      tx, ty, tz, 1
+    ]);
+  }
+};
+
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function lerp3(a, b, t) { return [lerp(a[0],b[0],t), lerp(a[1],b[1],t), lerp(a[2],b[2],t)]; }
+function smoothstep(a, b, x) { const t = clamp((x - a)/(b - a), 0, 1); return t*t*(3 - 2*t); }
+function normAngle(a) { while (a > Math.PI) a -= Math.PI*2; while (a < -Math.PI) a += Math.PI*2; return a; }
+function seeded(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+// ============================================================
+// 2. WEBGL SETUP & UNIFIED ATMOSPHERIC SHADER
+// ============================================================
+const canvas = document.getElementById('glcanvas');
+const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+if (!gl) {
+  document.body.innerHTML = '<div style="padding:40px;color:#fff;font-family:sans-serif">WebGL is unavailable in this browser view.</div>';
+  return;
+}
+
+const VS = `
+attribute vec3 aPos;
+attribute vec3 aNorm;
+attribute vec2 aUv;
+attribute vec3 aColor;
+
+uniform mat4 uProj;
+uniform mat4 uView;
+uniform mat4 uModel;
+
+varying vec3 vWorldPos;
+varying vec3 vNorm;
+varying vec2 vUv;
+varying vec3 vColor;
+
+void main() {
+  vec4 wp = uModel * vec4(aPos, 1.0);
+  vWorldPos = wp.xyz;
+  vNorm = normalize(mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * aNorm);
+  vUv = aUv;
+  vColor = aColor;
+  gl_Position = uProj * uView * wp;
+}
+`;
+
+const FS = `
+precision mediump float;
+
+varying vec3 vWorldPos;
+varying vec3 vNorm;
+varying vec2 vUv;
+varying vec3 vColor;
+
+uniform sampler2D uTex;
+uniform vec3 uCamPos;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uAmbSky;
+uniform vec3 uAmbGround;
+uniform vec3 uFogColor;
+uniform float uFogDensity;
+uniform float uEmissive;
+uniform float uAlpha;
+uniform float uSpecPow;
+uniform vec3 uTint;
+
+uniform vec3 uLPos[8];
+uniform vec3 uLCol[8];
+uniform float uLRange[8];
+
+uniform vec3 uSpotPos;
+uniform vec3 uSpotDir;
+uniform vec3 uSpotCol;
+uniform float uSpotRange;
+
+void main() {
+  vec4 tex = texture2D(uTex, vUv);
+  vec3 base = tex.rgb * vColor * uTint;
+  vec3 n = normalize(vNorm);
+  vec3 viewDir = normalize(uCamPos - vWorldPos);
+
+  float hemi = n.y * 0.5 + 0.5;
+  vec3 lit = base * mix(uAmbGround, uAmbSky, hemi);
+
+  float ndl = max(dot(n, uSunDir), 0.0);
+  lit += base * uSunColor * ndl;
+
+  if (uSpecPow > 0.0 && ndl > 0.0) {
+    vec3 h = normalize(uSunDir + viewDir);
+    float sp = pow(max(dot(n, h), 0.0), uSpecPow) * 0.28;
+    lit += uSunColor * sp;
+  }
+
+  for (int i = 0; i < 8; i++) {
+    vec3 d = uLPos[i] - vWorldPos;
+    float dist = length(d);
+    float r = uLRange[i];
+    if (r > 0.0 && dist < r) {
+      float att = 1.0 - dist / r;
+      att = att * att;
+      float ld = max(dot(n, d / max(dist, 0.001)), 0.18);
+      lit += base * uLCol[i] * att * ld;
+    }
+  }
+
+  if (uSpotRange > 0.0) {
+    vec3 sd = vWorldPos - uSpotPos;
+    float sdist = length(sd);
+    if (sdist < uSpotRange) {
+      vec3 sdir = sd / max(sdist, 0.001);
+      float cone = dot(sdir, uSpotDir);
+      if (cone > 0.80) {
+        float cFade = smoothstep(0.80, 0.94, cone);
+        float dFade = 1.0 - sdist / uSpotRange;
+        dFade = dFade * dFade;
+        lit += base * uSpotCol * cFade * dFade * 1.45;
+      }
+    }
+  }
+
+  lit = mix(lit, base * (1.0 + uEmissive * 0.5), clamp(uEmissive, 0.0, 1.0));
+
+  float camDist = length(uCamPos - vWorldPos);
+  float fog = clamp(1.0 - exp(-uFogDensity * uFogDensity * camDist * camDist), 0.0, 1.0);
+  vec3 finalCol = mix(lit, uFogColor, fog);
+
+  gl_FragColor = vec4(finalCol, uAlpha * tex.a);
+}
+`;
+
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    console.error('Shader error:', gl.getShaderInfoLog(s));
+  }
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+  console.error('Link error:', gl.getProgramInfoLog(prog));
+}
+gl.useProgram(prog);
+
+const loc = {
+  aPos: gl.getAttribLocation(prog, 'aPos'),
+  aNorm: gl.getAttribLocation(prog, 'aNorm'),
+  aUv: gl.getAttribLocation(prog, 'aUv'),
+  aColor: gl.getAttribLocation(prog, 'aColor'),
+  uProj: gl.getUniformLocation(prog, 'uProj'),
+  uView: gl.getUniformLocation(prog, 'uView'),
+  uModel: gl.getUniformLocation(prog, 'uModel'),
+  uTex: gl.getUniformLocation(prog, 'uTex'),
+  uCamPos: gl.getUniformLocation(prog, 'uCamPos'),
+  uSunDir: gl.getUniformLocation(prog, 'uSunDir'),
+  uSunColor: gl.getUniformLocation(prog, 'uSunColor'),
+  uAmbSky: gl.getUniformLocation(prog, 'uAmbSky'),
+  uAmbGround: gl.getUniformLocation(prog, 'uAmbGround'),
+  uFogColor: gl.getUniformLocation(prog, 'uFogColor'),
+  uFogDensity: gl.getUniformLocation(prog, 'uFogDensity'),
+  uEmissive: gl.getUniformLocation(prog, 'uEmissive'),
+  uAlpha: gl.getUniformLocation(prog, 'uAlpha'),
+  uSpecPow: gl.getUniformLocation(prog, 'uSpecPow'),
+  uTint: gl.getUniformLocation(prog, 'uTint'),
+  uLPos: gl.getUniformLocation(prog, 'uLPos'),
+  uLCol: gl.getUniformLocation(prog, 'uLCol'),
+  uLRange: gl.getUniformLocation(prog, 'uLRange'),
+  uSpotPos: gl.getUniformLocation(prog, 'uSpotPos'),
+  uSpotDir: gl.getUniformLocation(prog, 'uSpotDir'),
+  uSpotCol: gl.getUniformLocation(prog, 'uSpotCol'),
+  uSpotRange: gl.getUniformLocation(prog, 'uSpotRange'),
+};
+
+gl.enableVertexAttribArray(loc.aPos);
+gl.enableVertexAttribArray(loc.aNorm);
+gl.enableVertexAttribArray(loc.aUv);
+gl.enableVertexAttribArray(loc.aColor);
+gl.enable(gl.DEPTH_TEST);
+gl.enable(gl.BLEND);
+gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+gl.disable(gl.CULL_FACE);
+
+// ============================================================
+// 3. PROCEDURAL TEXTURES (Zero External Assets, Crisp Detail)
+// ============================================================
+function makeTex(w, h, drawFn, repeat = true) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  drawFn(ctx, w, h);
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  return t;
+}
+
+const TEX = {
+  white: makeTex(4, 4, (ctx, w, h) => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); }),
+
+  // Clean FROM-style Asphalt Highway with double yellow center & crisp white edge stripes
+  roadH: makeTex(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#2d3135'; ctx.fillRect(0, 0, w, h);
+    const rng = seeded(11);
+    for (let i = 0; i < 4200; i++) {
+      const v = 38 + Math.floor(rng()*26);
+      ctx.fillStyle = `rgb(${v},${v+2},${v+5})`;
+      ctx.fillRect(rng()*w, rng()*h, 2, 2);
+    }
+    // subtle smooth tire tracks
+    ctx.fillStyle = 'rgba(20,22,25,0.22)';
+    ctx.fillRect(0, h*0.24, w, h*0.14);
+    ctx.fillRect(0, h*0.62, w, h*0.14);
+    // crisp white shoulder lines
+    ctx.fillStyle = '#e7e8e3';
+    ctx.fillRect(0, 12, w, 7);
+    ctx.fillRect(0, h - 19, w, 7);
+    // crisp double yellow center line
+    ctx.fillStyle = '#e6b843';
+    ctx.fillRect(0, h/2 - 9, w, 5);
+    ctx.fillRect(0, h/2 + 4, w, 5);
+  }),
+
+  // Clean Side Road (white dashed center + clean edge lines)
+  roadSide: makeTex(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#32363a'; ctx.fillRect(0, 0, w, h);
+    const rng = seeded(22);
+    for (let i = 0; i < 3500; i++) {
+      const v = 42 + Math.floor(rng()*24);
+      ctx.fillStyle = `rgb(${v},${v+2},${v+4})`;
+      ctx.fillRect(rng()*w, rng()*h, 2, 2);
+    }
+    ctx.fillStyle = '#e4e5e0';
+    ctx.fillRect(10, 0, 6, h);
+    ctx.fillRect(w - 16, 0, 6, h);
+    ctx.fillStyle = '#d9dade';
+    for (let y = 10; y < h; y += 64) ctx.fillRect(w/2 - 3, y, 6, 36);
+  }),
+
+  // Clean precast footpath sidewalk
+  sidewalk: makeTex(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#b4b5af'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(70,74,72,0.28)'; ctx.lineWidth = 2;
+    for (let i = 0; i <= 128; i += 32) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+    }
+  }),
+
+  // Grass terrain with rich subtle variation
+  grass: makeTex(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#3c5433'; ctx.fillRect(0, 0, w, h);
+    const rng = seeded(33);
+    for (let i = 0; i < 4800; i++) {
+      const g = 68 + Math.floor(rng()*38);
+      const r = Math.floor(g * (0.62 + rng()*0.18));
+      const b = Math.floor(g * (0.48 + rng()*0.12));
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(rng()*w, rng()*h, 3, 3);
+    }
+  }),
+
+  // Dirt hill road
+  dirt: makeTex(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#73604a'; ctx.fillRect(0, 0, w, h);
+    const rng = seeded(44);
+    for (let i = 0; i < 1800; i++) {
+      const r = 98 + Math.floor(rng()*38);
+      ctx.fillStyle = `rgb(${r},${Math.floor(r*0.82)},${Math.floor(r*0.62)})`;
+      ctx.fillRect(rng()*w, rng()*h, 2, 2);
+    }
+  }),
+
+  // Indian clean plaster wall (subtle grain + bottom dado band)
+  plaster: makeTex(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#f5f2ec'; ctx.fillRect(0, 0, w, h);
+    const rng = seeded(55);
+    for (let i = 0; i < 1600; i++) {
+      const v = 232 + Math.floor(rng()*20);
+      ctx.fillStyle = `rgb(${v},${v-2},${v-5})`;
+      ctx.fillRect(rng()*w, rng()*h, 2, 2);
+    }
+    // subtle plinth band at bottom
+    ctx.fillStyle = 'rgba(70,65,58,0.22)';
+    ctx.fillRect(0, h-18, w, 18);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(0, h-20, w, 2);
+  }, false),
+
+  // Indian grilled window (iron jaali bars + translucent glass so night glow shines through)
+  window: makeTex(64, 64, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(22, 34, 42, 0.24)';
+    ctx.fillRect(5, 5, w-10, h-10);
+    // subtle glass reflection
+    ctx.fillStyle = 'rgba(200,225,240,0.22)';
+    ctx.beginPath(); ctx.moveTo(8, 8); ctx.lineTo(28, 8); ctx.lineTo(8, 38); ctx.closePath(); ctx.fill();
+    // Indian iron grille
+    ctx.strokeStyle = '#1b1d1f'; ctx.lineWidth = 2.4;
+    for (let x = 16; x < w-8; x += 10) {
+      ctx.beginPath(); ctx.moveTo(x, 6); ctx.lineTo(x, h-6); ctx.stroke();
+    }
+    for (let y = 18; y < h-8; y += 14) {
+      ctx.beginPath(); ctx.moveTo(6, y); ctx.lineTo(w-6, y); ctx.stroke();
+    }
+    ctx.strokeStyle = '#5c422c'; ctx.lineWidth = 6;
+    ctx.strokeRect(2, 2, w-4, h-4);
+  }, false),
+
+  // Carved Indian wooden door
+  door: makeTex(64, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#4e311d'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#623d23';
+    ctx.fillRect(8, 10, 20, 46); ctx.fillRect(36, 10, 20, 46);
+    ctx.fillRect(8, 68, 20, 48); ctx.fillRect(36, 68, 20, 48);
+    ctx.strokeStyle = '#3b2415'; ctx.lineWidth = 3;
+    ctx.strokeRect(2, 2, w-4, h-4);
+    ctx.fillStyle = '#d4aa4a';
+    ctx.beginPath(); ctx.arc(w-12, 66, 3.5, 0, Math.PI*2); ctx.fill();
+  }, false),
+
+  // Soft blob shadow
+  shadow: makeTex(64, 64, (ctx, w, h) => {
+    const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 31);
+    g.addColorStop(0, 'rgba(0,0,0,0.52)');
+    g.addColorStop(0.65, 'rgba(0,0,0,0.22)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  }, false),
+
+  // Signboards
+  signDiner: makeTex(256, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#1d1414'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#ff6b42'; ctx.lineWidth = 5; ctx.strokeRect(4, 4, w-8, h-8);
+    ctx.fillStyle = '#ffe59c'; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('CHAI & DINER', w/2, h/2 + 1);
+  }, false),
+
+  signPolice: makeTex(256, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#16355e'; ctx.fillRect(0, 0, w, h/2);
+    ctx.fillStyle = '#a62626'; ctx.fillRect(0, h/2, w, h/2);
+    ctx.strokeStyle = '#f2efe6'; ctx.lineWidth = 4; ctx.strokeRect(3, 3, w-6, h-6);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('POLICE CHOWKI', w/2, h/2 + 1);
+  }, false),
+
+  signClinic: makeTex(256, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#f3f6f4'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#2e7d55'; ctx.lineWidth = 5; ctx.strokeRect(4, 4, w-8, h-8);
+    ctx.fillStyle = '#c4312d'; ctx.fillRect(18, 25, 28, 14); ctx.fillRect(25, 18, 14, 28);
+    ctx.fillStyle = '#1c5338'; ctx.font = 'bold 23px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('SWASTHYA CLINIC', w/2 + 18, h/2 + 1);
+  }, false),
+
+  signFuel: makeTex(256, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#c94329'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#f2e8d5'; ctx.fillRect(0, 44, w, 20);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 25px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('KALI PETROL', w/2, 24);
+  }, false),
+
+  signBlocked: makeTex(256, 96, (ctx, w, h) => {
+    ctx.fillStyle = '#d99e2a'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#1f1c16'; ctx.lineWidth = 6; ctx.strokeRect(5, 5, w-10, h-10);
+    ctx.fillStyle = '#191712'; ctx.font = 'bold 24px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('NO EXIT', w/2, 36);
+    ctx.font = 'bold 17px sans-serif';
+    ctx.fillText('ROAD LOOPS BACK', w/2, 68);
+  }, false),
+
+  signKothi: makeTex(256, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#24211c'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#d9b566'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, w-8, h-8);
+    ctx.fillStyle = '#ebd08a'; ctx.font = 'bold 25px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('COLONY KOTHI', w/2, h/2 + 1);
+  }, false),
+};
+
+// ============================================================
+// 4. GEOMETRY BUILDER (Static Batched Meshes for High FPS)
+// ============================================================
+class MeshBuilder {
+  constructor() { this.p = []; this.n = []; this.u = []; this.c = []; }
+  tri(p0, p1, p2, n0, n1, n2, u0, u1, u2, col) {
+    this.p.push(...p0, ...p1, ...p2);
+    this.n.push(...n0, ...n1, ...n2);
+    this.u.push(...u0, ...u1, ...u2);
+    this.c.push(...col, ...col, ...col);
+  }
+  quad(p0, p1, p2, p3, nrm, col, uScale = 1, vScale = 1) {
+    this.tri(p0, p1, p2, nrm, nrm, nrm, [0,vScale], [uScale,vScale], [uScale,0], col);
+    this.tri(p0, p2, p3, nrm, nrm, nrm, [0,vScale], [uScale,0], [0,0], col);
+  }
+  // Box centered at (cx, cy, cz) with size (sx, sy, sz)
+  box(cx, cy, cz, sx, sy, sz, col, uRep = 1, vRep = 1, ry = 0) {
+    const hx = sx*0.5, hy = sy*0.5, hz = sz*0.5;
+    const c = Math.cos(ry), s = Math.sin(ry);
+    const xf = (x, y, z) => [cx + x*c + z*s, cy + y, cz - x*s + z*c];
+    const nf = (x, y, z) => [x*c + z*s, y, -x*s + z*c];
+    this.quad(xf(-hx,-hy, hz), xf( hx,-hy, hz), xf( hx, hy, hz), xf(-hx, hy, hz), nf(0,0,1), col, uRep, vRep);
+    this.quad(xf( hx,-hy,-hz), xf(-hx,-hy,-hz), xf(-hx, hy,-hz), xf( hx, hy,-hz), nf(0,0,-1), col, uRep, vRep);
+    this.quad(xf( hx,-hy, hz), xf( hx,-hy,-hz), xf( hx, hy,-hz), xf( hx, hy, hz), nf(1,0,0), col, uRep, vRep);
+    this.quad(xf(-hx,-hy,-hz), xf(-hx,-hy, hz), xf(-hx, hy, hz), xf(-hx, hy,-hz), nf(-1,0,0), col, uRep, vRep);
+    this.quad(xf(-hx, hy, hz), xf( hx, hy, hz), xf( hx, hy,-hz), xf(-hx, hy,-hz), nf(0,1,0), col, uRep, vRep);
+    this.quad(xf(-hx,-hy,-hz), xf( hx,-hy,-hz), xf( hx,-hy, hz), xf(-hx,-hy, hz), nf(0,-1,0), col, uRep, vRep);
+  }
+  // Flat ground/roof quad
+  plane(cx, cy, cz, sx, sz, col, uScale = 1, vScale = 1, ry = 0) {
+    const hx = sx*0.5, hz = sz*0.5;
+    const c = Math.cos(ry), s = Math.sin(ry);
+    const xf = (x, z) => [cx + x*c + z*s, cy, cz - x*s + z*c];
+    this.quad(xf(-hx, hz), xf(hx, hz), xf(hx, -hz), xf(-hx, -hz), [0,1,0], col, uScale, vScale);
+  }
+  // Cylinder/cone along Y
+  cyl(cx, cyBottom, cz, rBot, rTop, h, segs, col, capTop = true) {
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i/segs)*Math.PI*2, a1 = ((i+1)/segs)*Math.PI*2;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0);
+      const c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const slope = (rBot - rTop) / h;
+      const ny = slope / Math.hypot(1, slope);
+      const nr = 1 / Math.hypot(1, slope);
+      const n0 = [c0*nr, ny, s0*nr], n1 = [c1*nr, ny, s1*nr];
+      const p0 = [cx + c0*rBot, cyBottom, cz + s0*rBot];
+      const p1 = [cx + c1*rBot, cyBottom, cz + s1*rBot];
+      const p2 = [cx + c1*rTop, cyBottom + h, cz + s1*rTop];
+      const p3 = [cx + c0*rTop, cyBottom + h, cz + s0*rTop];
+      this.tri(p0, p1, p2, n0, n1, n1, [0,1],[1,1],[1,0], col);
+      this.tri(p0, p2, p3, n0, n1, n0, [0,1],[1,0],[0,0], col);
+      if (capTop && rTop > 0.01) {
+        this.tri([cx, cyBottom+h, cz], p3, p2, [0,1,0],[0,1,0],[0,1,0], [0.5,0.5],[0,0],[1,0], col);
+      }
+    }
+  }
+  // Horizontal cylinder rotated along axis (for fallen tree trunk / wheels)
+  cylAxisX(cx, cy, cz, r, len, segs, col, capEnds = false) {
+    const hx = len*0.5;
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i/segs)*Math.PI*2, a1 = ((i+1)/segs)*Math.PI*2;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const p0 = [cx-hx, cy+c0*r, cz+s0*r], p1 = [cx-hx, cy+c1*r, cz+s1*r];
+      const p2 = [cx+hx, cy+c1*r, cz+s1*r], p3 = [cx+hx, cy+c0*r, cz+s0*r];
+      const n0 = [0, c0, s0], n1 = [0, c1, s1];
+      this.tri(p0, p1, p2, n0, n1, n1, [0,0],[0,1],[1,1], col);
+      this.tri(p0, p2, p3, n0, n1, n0, [0,0],[1,1],[1,0], col);
+      if (capEnds) {
+        this.tri([cx-hx, cy, cz], p1, p0, [-1,0,0],[-1,0,0],[-1,0,0], [0.5,0.5],[0,1],[1,1], col);
+        this.tri([cx+hx, cy, cz], p3, p2, [ 1,0,0],[ 1,0,0],[ 1,0,0], [0.5,0.5],[1,0],[0,0], col);
+      }
+    }
+  }
+  // Low-poly sphere / foliage puff
+  blob(cx, cy, cz, rx, ry, rz, col) {
+    const stacks = 5, slices = 7;
+    for (let i = 0; i < stacks; i++) {
+      const t0 = -Math.PI/2 + (i/stacks)*Math.PI;
+      const t1 = -Math.PI/2 + ((i+1)/stacks)*Math.PI;
+      for (let j = 0; j < slices; j++) {
+        const p0 = (j/slices)*Math.PI*2, p1 = ((j+1)/slices)*Math.PI*2;
+        const v = (t, p) => [Math.cos(t)*Math.cos(p), Math.sin(t), Math.cos(t)*Math.sin(p)];
+        const d00 = v(t0,p0), d10 = v(t0,p1), d11 = v(t1,p1), d01 = v(t1,p0);
+        const s = d => [cx+d[0]*rx, cy+d[1]*ry, cz+d[2]*rz];
+        this.tri(s(d00), s(d10), s(d11), d00, d10, d11, [0,0],[1,0],[1,1], col);
+        this.tri(s(d00), s(d11), s(d01), d00, d11, d01, [0,0],[1,1],[0,1], col);
+      }
+    }
+  }
+  upload() {
+    const makeBuf = (arr) => {
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+      return b;
+    };
+    return {
+      p: makeBuf(this.p), n: makeBuf(this.n), u: makeBuf(this.u), c: makeBuf(this.c),
+      count: this.p.length / 3
+    };
+  }
+}
+
+function drawMesh(mesh, tex, model, opts = {}) {
+  if (!mesh || mesh.count === 0) return;
+  gl.bindTexture(gl.TEXTURE_2D, tex || TEX.white);
+  gl.uniformMatrix4fv(loc.uModel, false, model);
+  gl.uniform1f(loc.uEmissive, opts.emissive || 0);
+  gl.uniform1f(loc.uAlpha, opts.alpha !== undefined ? opts.alpha : 1);
+  gl.uniform1f(loc.uSpecPow, opts.specPow || 0);
+  const tint = opts.tint || [1, 1, 1];
+  gl.uniform3f(loc.uTint, tint[0], tint[1], tint[2]);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.p);
+  gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.n);
+  gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.u);
+  gl.vertexAttribPointer(loc.aUv, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.c);
+  gl.vertexAttribPointer(loc.aColor, 3, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+}
+
+// ============================================================
+// 5. TERRAIN ELEVATION & VALLEY SHAPE
+// ============================================================
+const LOOP_HALF = 104;
+
+function getTerrainY(x, z) {
+  let y = 0;
+  // Flat clean corridor along Main Highway (Z near 0)
+  const hwyFlat = smoothstep(7.5, 19, Math.abs(z));
+  // Colony Kothi Hill (north of town)
+  const dxK = x / 34, dzK = (z + 68) / 28;
+  const dK = dxK*dxK + dzK*dzK;
+  if (dK < 2.2) y = Math.max(y, 7.2 * Math.exp(-dK * 1.45) * hwyFlat);
+
+  // Radio Tower Ridge (NE)
+  const dxR = (x - 66) / 24, dzR = (z + 64) / 22;
+  const dR = dxR*dxR + dzR*dzR;
+  if (dR < 2.2) y = Math.max(y, 9.2 * Math.exp(-dR * 1.55) * hwyFlat);
+
+  // Lighthouse Bluff (NW)
+  const dxL = (x + 78) / 22, dzL = (z + 74) / 22;
+  const dL = dxL*dxL + dzL*dzL;
+  if (dL < 2.2) y = Math.max(y, 8.0 * Math.exp(-dL * 1.55) * hwyFlat);
+
+  // Outer misty valley hills enclosing the town (keeping highway flat!)
+  const rad = Math.hypot(x * 0.88, z * 1.05);
+  if (rad > 88) {
+    const rim = smoothstep(88, 134, rad) * 14.0;
+    const wave = 1.0 + 0.25 * Math.sin(x * 0.06) * Math.cos(z * 0.055);
+    y = Math.max(y, rim * wave * hwyFlat);
+  }
+
+  // Gentle depression for Brundles Lake (-56, +48)
+  const dxB = (x + 56) / 18, dzB = (z - 48) / 13;
+  const dB = dxB*dxB + dzB*dzB;
+  if (dB < 1.2) y = lerp(y, -1.25, smoothstep(1.15, 0.45, dB));
+
+  return y;
+}
+
+// ============================================================
+// 6. WORLD DATA (Indian-Style Houses, Landmarks, Colliders)
+// ============================================================
+const colliders = []; // { x, z, hx, hz }
+const safeHouses = []; // { id, name, x, z, doorX, doorZ, w, d, sealed, hookPos }
+const streetLights = []; // [x, y, z]
+const landmarks = [
+  { id: 'diner', name: 'Chai & Diner', x: -20, z: -3.8, col: '#ff7d52', desc: 'Town center diner & hangout' },
+  { id: 'police', name: 'Police Chowki', x: 18, z: -3.8, col: '#6997e6', desc: 'Safe hub & patrol jeep' },
+  { id: 'clinic', name: 'Swasthya Clinic', x: 44, z: -4.2, col: '#56c48a', desc: 'Medical clinic & safe shelter' },
+  { id: 'fuel', name: 'Kali Petrol', x: -52, z: -4.2, col: '#e36345', desc: 'Fuel station on Main Highway' },
+  { id: 'kothi', name: 'Colony Kothi', x: 0, z: -56, col: '#ebd08a', desc: 'Grand hilltop mansion' },
+  { id: 'mandir', name: 'Chhota Mandir', x: 42, z: 26, col: '#f2b86d', desc: 'Quiet stone temple' },
+  { id: 'lake', name: 'Brundles Lake', x: -42, z: 46, col: '#58b4cc', desc: 'Misty valley lake & pier' },
+  { id: 'hut', name: 'Talisman Hut', x: 26, z: 66, col: '#e5a64a', desc: 'Forest stone cave (Kavach)' },
+  { id: 'tower', name: 'Radio Tower', x: 66, z: -54, col: '#ef6a6a', desc: 'High ridge radio tower' },
+  { id: 'light', name: 'Lighthouse', x: -78, z: -64, col: '#f5f2dc', desc: 'Hidden jungle lighthouse' },
+  { id: 'tree', name: 'Fallen Tree', x: -76, z: 0, col: '#d99e2a', desc: 'The road trap checkpoint' },
+];
+
+// Batches by texture
+const B = {
+  terrain: new MeshBuilder(),
+  roadH: new MeshBuilder(),
+  roadSide: new MeshBuilder(),
+  sidewalk: new MeshBuilder(),
+  dirt: new MeshBuilder(),
+  plaster: new MeshBuilder(),
+  win: new MeshBuilder(),
+  winGlow: new MeshBuilder(),
+  door: new MeshBuilder(),
+  solid: new MeshBuilder(),
+  emissive: new MeshBuilder(),
+  water: new MeshBuilder(),
+  signs: [] // { mesh, tex }
+};
+
+function addCollider(x, z, hx, hz) { colliders.push({ x, z, hx, hz }); }
+
+function buildTerrain() {
+  const step = 4, min = -140, max = 140;
+  for (let z = min; z < max; z += step) {
+    for (let x = min; x < max; x += step) {
+      const y00 = getTerrainY(x, z), y10 = getTerrainY(x+step, z);
+      const y11 = getTerrainY(x+step, z+step), y01 = getTerrainY(x, z+step);
+      const hx = (getTerrainY(x+step, z) - getTerrainY(x-step, z)) / (2*step);
+      const hz = (getTerrainY(x, z+step) - getTerrainY(x, z-step)) / (2*step);
+      const nl = Math.hypot(hx, 1, hz) || 1;
+      const nrm = [-hx/nl, 1/nl, -hz/nl];
+      const rad = Math.hypot(x, z);
+      const isTown = Math.abs(z) < 28 && Math.abs(x) < 62;
+      const base = isTown ? [0.78, 0.88, 0.72] : (rad > 74 ? [0.46, 0.56, 0.44] : [0.64, 0.76, 0.58]);
+      const u0 = x*0.09, v0 = z*0.09, u1 = (x+step)*0.09, v1 = (z+step)*0.09;
+      B.terrain.tri([x,y01,z+step],[x+step,y11,z+step],[x+step,y10,z], nrm,nrm,nrm, [u0,v1],[u1,v1],[u1,v0], base);
+      B.terrain.tri([x,y01,z+step],[x+step,y10,z],[x,y00,z], nrm,nrm,nrm, [u0,v1],[u1,v0],[u0,v0], base);
+    }
+  }
+  // Brundles Lake water surface
+  B.water.plane(-56, -0.35, 48, 34, 24, [0.16, 0.30, 0.36], 1, 1);
+  // Wooden pier / jetty
+  B.solid.box(-42, 0.08, 48, 10, 0.16, 2.8, [0.42, 0.29, 0.19]);
+  for (let px = -46; px <= -38; px += 4) {
+    B.solid.cyl(px, -0.8, 46.8, 0.14, 0.14, 1.4, 6, [0.30, 0.20, 0.13]);
+    B.solid.cyl(px, -0.8, 49.2, 0.14, 0.14, 1.4, 6, [0.30, 0.20, 0.13]);
+  }
+}
+
+function buildRoads() {
+  // Main Clean Looping Asphalt Highway (along X, Z = 0, width 10.5m)
+  const segLen = 12;
+  for (let x = -132; x < 132; x += segLen) {
+    B.roadH.plane(x + segLen*0.5, 0.06, 0, segLen, 10.4, [1,1,1], 1, 1);
+    // Clean raised precast footpaths along the town stretch
+    if (x >= -68 && x <= 60) {
+      B.sidewalk.box(x + segLen*0.5, 0.11, -6.35, segLen, 0.22, 2.3, [0.95, 0.95, 0.92], 2.5, 0.6);
+      B.sidewalk.box(x + segLen*0.5, 0.11,  6.35, segLen, 0.22, 2.3, [0.95, 0.95, 0.92], 2.5, 0.6);
+    }
+  }
+
+  // Clean Cross Road going South from Town Center (X = 0)
+  for (let z = 5.2; z < 46; z += 8) {
+    B.roadSide.plane(0, 0.055, z + 4, 7.6, 8, [1,1,1], 1, 1);
+  }
+  // Clean Parallel Residential Lane (Z = +31)
+  for (let x = -46; x < 46; x += 10) {
+    B.roadH.plane(x + 5, 0.052, 31, 10, 6.2, [0.95, 0.95, 0.95], 1, 1);
+  }
+  // Zebra crosswalk at Town Center
+  for (let z = -3.8; z <= 3.8; z += 1.52) {
+    B.solid.plane(0, 0.075, z, 2.8, 0.68, [0.93, 0.93, 0.90]);
+  }
+
+  // Smooth curving hill dirt road up to Colony Kothi (0, -68)
+  const steps = 26;
+  for (let i = 0; i < steps; i++) {
+    const t0 = i/steps, t1 = (i+1)/steps;
+    const z0 = lerp(-5.2, -55, t0), z1 = lerp(-5.2, -55, t1);
+    const x0 = Math.sin(t0 * Math.PI) * 9.5;
+    const x1 = Math.sin(t1 * Math.PI) * 9.5;
+    const y0 = getTerrainY(x0, z0) + 0.08, y1 = getTerrainY(x1, z1) + 0.08;
+    const hw = 3.2;
+    B.dirt.quad([x0-hw,y0,z0],[x0+hw,y0,z0],[x1+hw,y1,z1],[x1-hw,y1,z1], [0,1,0], [0.95,0.92,0.88], 1, 1);
+  }
+
+  // Forest trail south to Talisman Hut (26, 72)
+  for (let i = 0; i < 16; i++) {
+    const t0 = i/16, t1 = (i+1)/16;
+    const z0 = lerp(31, 69, t0), z1 = lerp(31, 69, t1);
+    const x0 = lerp(4, 24, t0) + Math.sin(t0*Math.PI*2)*3;
+    const x1 = lerp(4, 24, t1) + Math.sin(t1*Math.PI*2)*3;
+    const y0 = getTerrainY(x0, z0)+0.06, y1 = getTerrainY(x1, z1)+0.06;
+    const hw = 1.8;
+    B.dirt.quad([x0-hw,y0,z0],[x0+hw,y0,z0],[x1+hw,y1,z1],[x1-hw,y1,z1], [0,1,0], [0.85,0.80,0.74], 1, 1);
+  }
+
+  // Streetlights neatly aligned along the clean highway
+  const lightXs = [-58, -36, -14, 10, 32, 54];
+  for (const lx of lightXs) {
+    addStreetLight(lx, -7.2, 0);
+    if (lx > -42 && lx < 42 && Math.abs(lx + 11) > 10) addStreetLight(lx + 11, 7.2, Math.PI);
+  }
+  addStreetLight(-4.6, 20, Math.PI*0.5);
+  addStreetLight(4.6, 36, -Math.PI*0.5);
+  // Warm hilltop porch beacon light for Colony Kothi silhouette
+  streetLights.push([0, getTerrainY(0, -68) + 4.2, -59.5]);
+}
+
+function addStreetLight(x, z, ry) {
+  const y = getTerrainY(x, z);
+  const c = Math.cos(ry), s = Math.sin(ry);
+  B.solid.cyl(x, y, z, 0.14, 0.08, 6.2, 6, [0.22, 0.25, 0.27]);
+  const ax = x + s * 0.9, az = z + c * 0.9;
+  B.solid.box((x+ax)*0.5, y+6.15, (z+az)*0.5, 0.12, 0.12, 1.9, [0.22, 0.25, 0.27], 1, 1, ry);
+  B.emissive.box(ax, y+6.02, az, 0.45, 0.16, 0.72, [1.0, 0.88, 0.62], 1, 1, ry);
+  streetLights.push([ax, y + 5.7, az]);
+}
+
+function addSignBoard(x, y, z, w, h, ry, tex) {
+  const mb = new MeshBuilder();
+  const c = Math.cos(ry), s = Math.sin(ry);
+  const xf = (lx, ly, lz) => [x + lx*c + lz*s, y + ly, z - lx*s + lz*c];
+  mb.quad(xf(-w/2,-h/2,0), xf(w/2,-h/2,0), xf(w/2,h/2,0), xf(-w/2,h/2,0), [s,0,c], [1,1,1], 1, 1);
+  B.signs.push({ mesh: mb.upload(), tex });
+}
+
+// Iconic Indian-Style Clean House Builder (Chhat terrace, parapet, veranda pillars, chhajja, rooftop tank, compound wall)
+function buildIndianHouse(cfg) {
+  const { id, name, x, z, w, d, h, floors, ry, wallCol, trimCol, compound, tank = true, mumty = true, safe = true } = cfg;
+  const y0 = getTerrainY(x, z);
+  const c = Math.cos(ry), s = Math.sin(ry);
+  const toW = (lx, ly, lz) => [x + lx*c + lz*s, y0 + ly, z - lx*s + lz*c];
+
+  // Clean lawn pad + plinth chabutra
+  if (compound) {
+    const cw = w + 5.4, cd = d + 6.4;
+    B.solid.box(x, y0 + 0.04, z, cw, 0.08, cd, [0.27, 0.39, 0.24], 1, 1, ry);
+    // Boundary walls with front gate gap
+    const wt = 0.28, wh = 1.15;
+    const addW = (lx, lz, sx, sz) => { const p = toW(lx, wh*0.5, lz); B.plaster.box(p[0],p[1],p[2], sx,wh,sz, wallCol, 1,1, ry); };
+    addW(0, -cd*0.5, cw, wt);
+    addW(-cw*0.5, 0, wt, cd);
+    addW( cw*0.5, 0, wt, cd);
+    const segW = (cw - 3.0) * 0.5;
+    addW(-cw*0.5 + segW*0.5, cd*0.5, segW, wt);
+    addW( cw*0.5 - segW*0.5, cd*0.5, segW, wt);
+    // Gate pillars
+    for (const gx of [-1.55, 1.55]) {
+      const p = toW(gx, 0.85, cd*0.5);
+      B.solid.box(p[0],p[1],p[2], 0.52, 1.7, 0.52, trimCol, 1,1, ry);
+      const cap = toW(gx, 1.76, cd*0.5);
+      B.solid.box(cap[0],cap[1],cap[2], 0.66, 0.14, 0.66, [0.9,0.88,0.84], 1,1, ry);
+    }
+  }
+
+  // Raised concrete plinth + front steps
+  B.solid.box(x, y0 + 0.24, z, w + 0.6, 0.48, d + 0.6, [0.68, 0.66, 0.62], 1,1, ry);
+  const stepP = toW(0, 0.14, d*0.5 + 1.45);
+  B.solid.box(stepP[0], stepP[1], stepP[2], 2.8, 0.28, 1.1, [0.72, 0.70, 0.66], 1,1, ry);
+
+  // Main plaster house floors
+  const totalH = h * floors;
+  const body = toW(0, 0.48 + totalH*0.5, 0);
+  B.plaster.box(body[0], body[1], body[2], w, totalH, d, wallCol, 1, 1, ry);
+
+  // Floor cornice bands (clean modern-Indian detail)
+  for (let f = 1; f <= floors; f++) {
+    const bandY = 0.48 + f * h;
+    const bp = toW(0, bandY, 0);
+    B.solid.box(bp[0], bp[1], bp[2], w + 0.55, 0.26, d + 0.55, trimCol, 1,1, ry);
+  }
+
+  // Flat Chhat Parapet Wall around terrace
+  const py = 0.48 + totalH + 0.45;
+  const pt = 0.24, ph = 0.85;
+  const addPar = (lx, lz, sx, sz) => { const p = toW(lx, py, lz); B.plaster.box(p[0],p[1],p[2], sx,ph,sz, wallCol, 1,1, ry); };
+  addPar(0, d*0.5, w + 0.2, pt);
+  addPar(0, -d*0.5, w + 0.2, pt);
+  addPar(-w*0.5, 0, pt, d + 0.2);
+  addPar( w*0.5, 0, pt, d + 0.2);
+
+  // Front Covered Veranda / Porch with pillars
+  const vd = 2.1;
+  const vp = toW(0, 0.48 + h - 0.08, d*0.5 + vd*0.5);
+  B.solid.box(vp[0], vp[1], vp[2], w * 0.92, 0.24, vd, trimCol, 1,1, ry);
+  const vf = toW(0, 0.24, d*0.5 + vd*0.5);
+  B.solid.box(vf[0], vf[1], vf[2], w * 0.92, 0.48, vd, [0.76, 0.74, 0.70], 1,1, ry);
+  const numP = Math.max(3, Math.floor(w / 3.2));
+  for (let i = 0; i < numP; i++) {
+    const lx = -w*0.42 + (i/(numP-1)) * w*0.84;
+    const pp = toW(lx, 0.48, d*0.5 + vd - 0.22);
+    B.solid.cyl(pp[0], pp[1], pp[2], 0.17, 0.15, h - 0.18, 8, [0.92, 0.90, 0.86]);
+  }
+
+  // Carved Front Wooden Door (local +Z face)
+  const dp = toW(0, 0.48 + 1.15, d*0.5 + 0.03);
+  B.door.box(dp[0], dp[1], dp[2], 1.35, 2.3, 0.12, [1,1,1], 1,1, ry);
+
+  // Grilled Indian Windows + Chhajja sunshades (front, back, sides)
+  const winGlowCol = [1.0, 0.85, 0.54];
+  for (let f = 0; f < floors; f++) {
+    const wy = 0.48 + f*h + h*0.52;
+    const offsets = w > 10 ? [-w*0.32, w*0.32] : [-w*0.28, w*0.28];
+    for (const wx of offsets) {
+      // Front window
+      const fp = toW(wx, wy, d*0.5 + 0.03);
+      B.winGlow.box(fp[0], fp[1], fp[2], 1.5, 1.3, 0.06, winGlowCol, 1,1, ry);
+      const fpg = toW(wx, wy, d*0.5 + 0.07);
+      B.win.box(fpg[0], fpg[1], fpg[2], 1.56, 1.36, 0.02, [1,1,1], 1,1, ry);
+      // Chhajja sunshade
+      const ch = toW(wx, wy + 0.78, d*0.5 + 0.34);
+      B.solid.box(ch[0], ch[1], ch[2], 1.85, 0.1, 0.65, trimCol, 1,1, ry);
+
+      // Back window
+      const bp = toW(wx, wy, -d*0.5 - 0.03);
+      B.winGlow.box(bp[0], bp[1], bp[2], 1.5, 1.3, 0.06, winGlowCol, 1,1, ry);
+      const bpg = toW(wx, wy, -d*0.5 - 0.07);
+      B.win.box(bpg[0], bpg[1], bpg[2], 1.56, 1.36, 0.02, [1,1,1], 1,1, ry);
+      const chb = toW(wx, wy + 0.78, -d*0.5 - 0.34);
+      B.solid.box(chb[0], chb[1], chb[2], 1.85, 0.1, 0.65, trimCol, 1,1, ry);
+    }
+    // Side windows
+    for (const sx of [-1, 1]) {
+      const sp = toW(sx*(w*0.5 + 0.03), wy, 0);
+      B.winGlow.box(sp[0], sp[1], sp[2], 0.06, 1.3, 1.5, winGlowCol, 1,1, ry);
+      const spg = toW(sx*(w*0.5 + 0.07), wy, 0);
+      B.win.box(spg[0], spg[1], spg[2], 0.02, 1.36, 1.56, [1,1,1], 1,1, ry);
+      const chs = toW(sx*(w*0.5 + 0.34), wy + 0.78, 0);
+      B.solid.box(chs[0], chs[1], chs[2], 0.65, 0.1, 1.85, trimCol, 1,1, ry);
+    }
+  }
+
+  // Rooftop Staircase Mumty Room
+  if (mumty) {
+    const mp = toW(-w*0.24, 0.48 + totalH + 1.15, -d*0.18);
+    B.plaster.box(mp[0], mp[1], mp[2], 2.8, 2.3, 2.6, wallCol, 1,1, ry);
+    const mr = toW(-w*0.24, 0.48 + totalH + 2.35, -d*0.18);
+    B.solid.box(mr[0], mr[1], mr[2], 3.1, 0.18, 2.9, trimCol, 1,1, ry);
+  }
+  // Iconic Indian Rooftop Ribbed Water Tank (Black Sintex style)
+  if (tank) {
+    const tp = toW(w*0.28, 0.48 + totalH + 0.1, -d*0.24);
+    B.solid.cyl(tp[0], tp[1], tp[2], 0.72, 0.72, 1.45, 10, [0.14, 0.16, 0.19]);
+    B.solid.cyl(tp[0], tp[1]+1.45, tp[2], 0.76, 0.56, 0.18, 10, [0.18, 0.21, 0.24]);
+  }
+
+  // Register collision box & safe-house door hook
+  const hx = Math.abs(c)*w*0.5 + Math.abs(s)*d*0.5 + 0.2;
+  const hz = Math.abs(s)*w*0.5 + Math.abs(c)*d*0.5 + 0.2;
+  addCollider(x, z, hx, hz);
+
+  if (safe) {
+    const doorW = toW(0, 0, d*0.5 + 2.6);
+    const hookW = toW(1.05, 1.85, d*0.5 + 0.25);
+    safeHouses.push({
+      id, name, x, z, doorX: doorW[0], doorZ: doorW[2], w, d,
+      sealed: false, hookPos: hookW
+    });
+  }
+}
+
+function buildLandmarks() {
+  // 1. CHAI & DINER (North-West of Town Center)
+  buildIndianHouse({
+    id: 'diner', name: 'Chai & Diner', x: -20, z: -15.5, w: 13.5, d: 9.0, h: 3.6, floors: 1,
+    ry: 0, wallCol: [0.95, 0.89, 0.77], trimCol: [0.76, 0.34, 0.25], compound: false, tank: true, mumty: false
+  });
+  addSignBoard(-20, 5.2, -10.4, 7.6, 1.8, 0, TEX.signDiner);
+  // Diner awning glow strip
+  B.emissive.box(-20, 4.18, -8.85, 11.4, 0.14, 0.18, [1.0, 0.45, 0.26]);
+
+  // 2. POLICE CHOWKI (North-East of Town Center)
+  buildIndianHouse({
+    id: 'police', name: 'Police Chowki', x: 18, z: -15.5, w: 12.2, d: 8.8, h: 3.7, floors: 1,
+    ry: 0, wallCol: [0.92, 0.88, 0.80], trimCol: [0.22, 0.36, 0.56], compound: true, tank: true, mumty: true
+  });
+  addSignBoard(18, 5.1, -10.8, 7.2, 1.65, 0, TEX.signPolice);
+  // Flagpole with subtle tricolor flag
+  B.solid.cyl(12.2, 0, -9.2, 0.08, 0.05, 6.8, 6, [0.85,0.85,0.85]);
+  B.solid.box(13.0, 6.45, -9.2, 1.5, 0.32, 0.05, [0.94, 0.52, 0.18]);
+  B.solid.box(13.0, 6.13, -9.2, 1.5, 0.32, 0.05, [0.95, 0.95, 0.93]);
+  B.solid.box(13.0, 5.81, -9.2, 1.5, 0.32, 0.05, [0.16, 0.52, 0.26]);
+
+  // 3. SWASTHYA CLINIC (East Main Highway)
+  buildIndianHouse({
+    id: 'clinic', name: 'Swasthya Clinic', x: 44, z: -15.5, w: 11.6, d: 8.6, h: 3.6, floors: 1,
+    ry: 0, wallCol: [0.92, 0.95, 0.91], trimCol: [0.22, 0.54, 0.38], compound: true, tank: true, mumty: false
+  });
+  addSignBoard(44, 5.05, -10.9, 7.2, 1.65, 0, TEX.signClinic);
+
+  // 4. KALI PETROL PUMP (West Main Highway)
+  B.solid.box(-52, 0.15, -14.5, 13, 0.3, 9, [0.64, 0.64, 0.61]);
+  for (const px of [-56.5, -47.5]) {
+    for (const pz of [-17.5, -11.5]) {
+      B.solid.cyl(px, 0.3, pz, 0.22, 0.22, 4.4, 8, [0.90, 0.90, 0.87]);
+    }
+  }
+  B.solid.box(-52, 4.85, -14.5, 12.8, 0.75, 8.6, [0.80, 0.28, 0.18]);
+  B.emissive.box(-52, 4.42, -14.5, 10.6, 0.08, 6.2, [0.95, 0.94, 0.86]);
+  B.solid.box(-54, 1.05, -14.5, 0.8, 1.6, 0.6, [0.82, 0.24, 0.18]);
+  B.solid.box(-50, 1.05, -14.5, 0.8, 1.6, 0.6, [0.82, 0.24, 0.18]);
+  addSignBoard(-52, 5.55, -10.1, 7.0, 1.5, 0, TEX.signFuel);
+
+  // 5. INDIAN RESIDENTIAL HOUSES (Clean streets, pastel plaster, verandas, tanks)
+  buildIndianHouse({
+    id: 'house_a', name: 'Sharma Niwas', x: -18, z: 16.5, w: 9.8, d: 8.2, h: 3.3, floors: 2,
+    ry: Math.PI, wallCol: [0.94, 0.82, 0.64], trimCol: [0.58, 0.32, 0.22], compound: true
+  });
+  buildIndianHouse({
+    id: 'house_b', name: 'Verma House', x: -35, z: 16.5, w: 9.4, d: 7.8, h: 3.2, floors: 1,
+    ry: Math.PI, wallCol: [0.76, 0.84, 0.76], trimCol: [0.30, 0.42, 0.32], compound: true
+  });
+  buildIndianHouse({
+    id: 'house_c', name: 'Matthews Kothi', x: 18, z: 16.5, w: 10.2, d: 8.4, h: 3.3, floors: 2,
+    ry: Math.PI, wallCol: [0.93, 0.72, 0.62], trimCol: [0.52, 0.25, 0.20], compound: true
+  });
+  buildIndianHouse({
+    id: 'house_d', name: 'Shanti Bhawan', x: -18, z: 43, w: 9.4, d: 7.6, h: 3.2, floors: 1,
+    ry: Math.PI, wallCol: [0.93, 0.90, 0.80], trimCol: [0.68, 0.48, 0.28], compound: true
+  });
+  buildIndianHouse({
+    id: 'house_e', name: 'Gulmohar House', x: 16, z: 43, w: 10.0, d: 8.0, h: 3.2, floors: 1,
+    ry: Math.PI, wallCol: [0.85, 0.78, 0.68], trimCol: [0.42, 0.32, 0.26], compound: true
+  });
+
+  // 6. CHHOTA MANDIR (Serene Indian stone temple pavilion)
+  const mx = 42, mz = 22, my = getTerrainY(mx, mz);
+  B.solid.box(mx, my + 0.3, mz, 7.6, 0.6, 7.6, [0.88, 0.84, 0.76]);
+  B.solid.box(mx, my + 0.75, mz, 6.0, 0.4, 6.0, [0.93, 0.90, 0.84]);
+  for (const px of [-2.2, 2.2]) {
+    for (const pz of [-2.2, 2.2]) {
+      B.solid.cyl(mx+px, my+0.95, mz+pz, 0.22, 0.19, 3.0, 8, [0.94, 0.90, 0.82]);
+    }
+  }
+  B.solid.box(mx, my + 4.05, mz, 5.4, 0.35, 5.4, [0.86, 0.44, 0.24]);
+  // Stepped shikhara dome
+  B.solid.cyl(mx, my + 4.22, mz, 2.3, 1.4, 1.6, 4, [0.94, 0.88, 0.78]);
+  B.solid.cyl(mx, my + 5.82, mz, 1.25, 0.25, 1.7, 4, [0.92, 0.56, 0.26]);
+  B.emissive.blob(mx, my + 7.65, mz, 0.26, 0.38, 0.26, [0.95, 0.78, 0.32]);
+  B.emissive.blob(mx, my + 1.75, mz, 0.32, 0.45, 0.32, [1.0, 0.68, 0.24]); // warm diya glow
+  addCollider(mx, mz, 3.2, 3.2);
+
+  // 7. COLONY KOTHI (Grand Hilltop Colonial Indian Mansion)
+  buildIndianHouse({
+    id: 'kothi', name: 'Colony Kothi', x: 0, z: -68, w: 19.5, d: 12.0, h: 3.9, floors: 2,
+    ry: 0, wallCol: [0.95, 0.93, 0.88], trimCol: [0.58, 0.28, 0.20], compound: false, tank: true, mumty: true
+  });
+  addSignBoard(0, getTerrainY(0,-68) + 9.2, -61.8, 7.6, 1.5, 0, TEX.signKothi);
+
+  // 8. RADIO TOWER RIDGE (NE)
+  const rx = 66, rz = -64, ry = getTerrainY(rx, rz);
+  B.solid.box(rx, ry + 0.5, rz, 4.4, 1.0, 4.4, [0.55, 0.55, 0.52]);
+  for (let i = 0; i < 6; i++) {
+    const h0 = ry + 1 + i*4.2, r0 = 1.9 - i*0.24, r1 = 1.9 - (i+1)*0.24;
+    const col = i % 2 === 0 ? [0.85, 0.24, 0.20] : [0.94, 0.94, 0.92];
+    B.solid.cyl(rx, h0, rz, r0, r1, 4.2, 4, col, false);
+  }
+  B.solid.cyl(rx, ry + 26.2, rz, 0.14, 0.08, 4.0, 6, [0.85, 0.85, 0.85]);
+
+  // 9. HIDDEN LIGHTHOUSE (NW Jungle Bluff)
+  const lx = -78, lz = -74, ly = getTerrainY(lx, lz);
+  B.solid.cyl(lx, ly, lz, 3.2, 2.3, 4.5, 10, [0.94, 0.92, 0.88]);
+  B.solid.cyl(lx, ly+4.5, lz, 2.3, 2.0, 4.2, 10, [0.78, 0.22, 0.18]);
+  B.solid.cyl(lx, ly+8.7, lz, 2.0, 1.75, 4.2, 10, [0.94, 0.92, 0.88]);
+  B.solid.cyl(lx, ly+12.9, lz, 1.75, 1.55, 4.0, 10, [0.78, 0.22, 0.18]);
+  B.solid.cyl(lx, ly+16.9, lz, 1.9, 1.9, 0.5, 10, [0.22, 0.24, 0.26]);
+  B.emissive.cyl(lx, ly+17.4, lz, 1.15, 1.15, 1.9, 10, [1.0, 0.90, 0.56]);
+  B.solid.cyl(lx, ly+19.3, lz, 1.55, 0.1, 1.8, 10, [0.22, 0.24, 0.26]);
+  addCollider(lx, lz, 3.0, 3.0);
+
+  // 10. TALISMAN STONE HUT (Deep South Jungle)
+  const hx = 26, hz = 72, hy = getTerrainY(hx, hz);
+  B.solid.box(hx - 1.8, hy + 1.2, hz, 0.7, 2.4, 3.6, [0.38, 0.37, 0.35]);
+  B.solid.box(hx + 1.8, hy + 1.2, hz, 0.7, 2.4, 3.6, [0.38, 0.37, 0.35]);
+  B.solid.box(hx, hy + 1.2, hz - 1.6, 4.2, 2.4, 0.7, [0.35, 0.34, 0.32]);
+  B.solid.box(hx, hy + 2.55, hz, 4.6, 0.65, 4.2, [0.32, 0.34, 0.30]);
+  addCollider(hx, hz - 1.6, 2.2, 0.6);
+
+  // 11. THE FALLEN TREE (West Highway Edge — iconic FROM checkpoint!)
+  B.solid.cylAxisX(-78, 0.65, -3.6, 0.68, 8.6, 8, [0.34, 0.24, 0.16]);
+  B.solid.blob(-82.5, 1.1, -3.6, 1.8, 1.4, 1.5, [0.24, 0.19, 0.14]); // torn roots
+  B.solid.blob(-73.8, 1.0, -4.6, 2.2, 1.5, 1.8, [0.22, 0.34, 0.19]); // fallen pine crown
+  // Warning signboard on the clean shoulder
+  B.solid.cyl(-72, 0, -6.4, 0.1, 0.1, 2.8, 6, [0.25, 0.25, 0.26]);
+  addSignBoard(-72, 2.6, -6.28, 3.6, 1.35, 0.35, TEX.signBlocked);
+  addCollider(-78, -3.6, 4.0, 0.9);
+}
+
+// Dense Misty Pine & Indian Neem/Banyan Forest Ring
+function buildForest() {
+  const rng = seeded(2026);
+  const clearOfTown = (x, z) => {
+    if (Math.abs(z) < 9.5) return true; // Keep clean looping highway completely clear!
+    if (Math.abs(x) < 62 && z > -26 && z < 52) return true; // Main town + houses + lane
+    if (Math.abs(x) < 16 && z <= -5 && z >= -80) return true; // Colony Kothi hill road & mansion lawn
+    if (Math.hypot(x + 56, z - 48) < 20) return true; // Brundles Lake
+    if (Math.hypot(x - 66, z + 64) < 8) return true; // Radio Tower pad
+    if (Math.hypot(x + 78, z + 74) < 8) return true; // Lighthouse pad
+    if (Math.hypot(x - 26, z - 72) < 6) return true; // Talisman Hut clearing
+    if (Math.hypot(x - 42, z - 22) < 8) return true; // Mandir courtyard
+    return false;
+  };
+
+  for (let i = 0; i < 310; i++) {
+    const x = (rng() * 2 - 1) * 124;
+    const z = (rng() * 2 - 1) * 120;
+    if (clearOfTown(x, z)) continue;
+    const y = getTerrainY(x, z);
+    const sc = 0.8 + rng() * 0.72;
+    if (rng() > 0.24) {
+      // Tall FROM-style misty conifer pine
+      B.solid.cyl(x, y, z, 0.32*sc, 0.16*sc, 4.2*sc, 6, [0.30, 0.21, 0.14]);
+      const g1 = 0.18 + rng()*0.07;
+      B.solid.cyl(x, y + 2.4*sc, z, 2.7*sc, 0.35*sc, 4.0*sc, 7, [0.11, g1, 0.13]);
+      B.solid.cyl(x, y + 5.0*sc, z, 2.1*sc, 0.28*sc, 3.6*sc, 7, [0.13, g1+0.03, 0.15]);
+      B.solid.cyl(x, y + 7.4*sc, z, 1.3*sc, 0.08*sc, 2.8*sc, 6, [0.15, g1+0.06, 0.16]);
+    } else {
+      // Leafy Indian Neem / Banyan shade tree
+      B.solid.cyl(x, y, z, 0.42*sc, 0.26*sc, 3.6*sc, 7, [0.33, 0.23, 0.15]);
+      B.solid.blob(x, y + 4.4*sc, z, 2.8*sc, 2.0*sc, 2.6*sc, [0.18, 0.31 + rng()*0.08, 0.15]);
+    }
+  }
+
+  // Neat roadside shade trees inside the town yards
+  const townTrees = [[-45, 11], [-27, 11], [9, 11], [31, 11], [33, -12], [-34, -12], [56, -12], [-10, -42], [11, -46]];
+  for (const [tx, tz] of townTrees) {
+    const ty = getTerrainY(tx, tz);
+    B.solid.cyl(tx, ty, tz, 0.26, 0.16, 3.0, 6, [0.34, 0.24, 0.16]);
+    B.solid.blob(tx, ty + 3.8, tz, 2.0, 1.5, 1.9, [0.22, 0.38, 0.18]);
+  }
+}
+
+buildTerrain();
+buildRoads();
+buildLandmarks();
+buildForest();
+
+// Upload static world meshes once
+const M = {
+  terrain: B.terrain.upload(),
+  roadH: B.roadH.upload(),
+  roadSide: B.roadSide.upload(),
+  sidewalk: B.sidewalk.upload(),
+  dirt: B.dirt.upload(),
+  plaster: B.plaster.upload(),
+  win: B.win.upload(),
+  winGlow: B.winGlow.upload(),
+  door: B.door.upload(),
+  solid: B.solid.upload(),
+  emissive: B.emissive.upload(),
+  water: B.water.upload(),
+  signs: B.signs
+};
+
+// Dynamic reusable unit meshes
+function makeBoxMesh(sx, sy, sz, col) {
+  const b = new MeshBuilder(); b.box(0, 0, 0, sx, sy, sz, col); return b.upload();
+}
+function makeShadowMesh() {
+  const b = new MeshBuilder(); b.plane(0, 0, 0, 1, 1, [1,1,1]); return b.upload();
+}
+const DYN = {
+  shadow: makeShadowMesh(),
+  limb: makeBoxMesh(0.24, 0.68, 0.24, [1,1,1]),
+  torso: makeBoxMesh(0.56, 0.72, 0.32, [1,1,1]),
+  head: makeBoxMesh(0.38, 0.38, 0.38, [1,1,1]),
+  pack: makeBoxMesh(0.42, 0.52, 0.22, [0.32, 0.26, 0.19]),
+  wheel: (() => {
+    const b = new MeshBuilder();
+    b.cylAxisX(0,0,0, 0.37, 0.28, 12, [0.10,0.11,0.12], true);
+    b.cylAxisX(0,0,0, 0.21, 0.31, 10, [0.68,0.70,0.72], true);
+    return b.upload();
+  })(),
+  talisman: (() => {
+    const b = new MeshBuilder();
+    b.cyl(0, -0.35, 0, 0.32, 0.22, 0.7, 6, [0.95, 0.72, 0.28]);
+    b.blob(0, 0.35, 0, 0.24, 0.24, 0.24, [1.0, 0.88, 0.45]);
+    return b.upload();
+  })(),
+  farwayPortal: (() => {
+    const b = new MeshBuilder();
+    b.cyl(0, 0, 0, 0.85, 0.68, 4.8, 8, [0.28, 0.21, 0.16]);
+    b.blob(0, 5.2, 0, 2.7, 2.1, 2.5, [0.14, 0.28, 0.25]);
+    return b.upload();
+  })(),
+  portalGlow: makeBoxMesh(0.85, 1.85, 0.35, [0.32, 0.90, 0.95]),
+  beamCone: (() => {
+    const b = new MeshBuilder();
+    b.tri([0,0,0], [-14,0,-60], [14,0,-60], [0,1,0],[0,1,0],[0,1,0], [0,0],[0,1],[1,1], [1.0, 0.92, 0.64]);
+    return b.upload();
+  })(),
+  eyeGlow: makeBoxMesh(0.11, 0.08, 0.11, [1.0, 0.96, 0.80]),
+};
+
+// Classic Indian Ambassador-style Sedan & Police Jeep Mesh Builder
+function buildCarMesh(isJeep) {
+  const b = new MeshBuilder(), glass = new MeshBuilder(), lights = new MeshBuilder(), tails = new MeshBuilder();
+  if (!isJeep) {
+    // Ivory retro Ambassador-style sedan
+    const body = [0.90, 0.88, 0.82];
+    b.box(0, 0.68, 0, 1.92, 0.68, 4.25, body);
+    b.box(0, 1.28, -0.15, 1.66, 0.62, 2.25, body);
+    // Rounded hood & chrome bumpers
+    b.box(0, 0.50, 2.18, 1.96, 0.18, 0.18, [0.76,0.78,0.80]);
+    b.box(0, 0.50, -2.18, 1.96, 0.18, 0.18, [0.76,0.78,0.80]);
+    b.box(0, 1.62, -0.15, 1.48, 0.08, 1.5, [0.22,0.22,0.24]); // roof carrier
+    glass.box(0, 1.28, 0.98, 1.46, 0.42, 0.08, [0.22,0.34,0.40]);
+    glass.box(0, 1.28, -1.28, 1.42, 0.42, 0.08, [0.22,0.34,0.40]);
+    lights.box(-0.62, 0.72, 2.14, 0.34, 0.24, 0.08, [1.0, 0.94, 0.75]);
+    lights.box( 0.62, 0.72, 2.14, 0.34, 0.24, 0.08, [1.0, 0.94, 0.75]);
+    tails.box(-0.66, 0.72, -2.14, 0.30, 0.20, 0.08, [0.95, 0.18, 0.16]);
+    tails.box( 0.66, 0.72, -2.14, 0.30, 0.20, 0.08, [0.95, 0.18, 0.16]);
+  } else {
+    // Khaki Police Jeep
+    const body = [0.26, 0.36, 0.26];
+    b.box(0, 0.78, 0, 1.96, 0.76, 4.15, body);
+    b.box(0, 1.46, -0.35, 1.82, 0.72, 2.35, [0.88, 0.85, 0.78]); // canvas top
+    b.box(0, 0.56, 2.12, 2.02, 0.22, 0.22, [0.18, 0.20, 0.22]);
+    b.box(0, 1.86, 0.1, 0.9, 0.14, 0.3, [0.2, 0.2, 0.22]);
+    glass.box(0, 1.44, 0.85, 1.56, 0.44, 0.08, [0.22,0.34,0.40]);
+    lights.box(-0.64, 0.84, 2.08, 0.32, 0.24, 0.08, [1.0, 0.94, 0.75]);
+    lights.box( 0.64, 0.84, 2.08, 0.32, 0.24, 0.08, [1.0, 0.94, 0.75]);
+    lights.box(0, 1.95, 0.1, 0.58, 0.14, 0.22, [0.25, 0.55, 1.0]); // blue chowki beacon
+    tails.box(-0.68, 0.82, -2.08, 0.28, 0.20, 0.08, [0.95, 0.18, 0.16]);
+    tails.box( 0.68, 0.82, -2.08, 0.28, 0.20, 0.08, [0.95, 0.18, 0.16]);
+  }
+  return { body: b.upload(), glass: glass.upload(), lights: lights.upload(), tails: tails.upload() };
+}
+
+const cars = [
+  { name: 'Ambassador', x: -6, z: -2.8, ry: Math.PI * 0.5, speed: 0, steer: 0, mesh: buildCarMesh(false), isJeep: false },
+  { name: 'Chowki Jeep', x: 24, z: -2.8, ry: -Math.PI * 0.5, speed: 0, steer: 0, mesh: buildCarMesh(true), isJeep: true },
+];
+
+// Collectible Talismans (Kavach) — 3 placed across town + jungle cave
+const talismans = [
+  { id: 't1', name: 'Diner Kavach', x: -13.5, z: -9.8, collected: false },
+  { id: 't2', name: 'Chowki Kavach', x: 14.5, z: -9.6, collected: false },
+  { id: 't3', name: 'Cave Kavach', x: 26.0, z: 71.2, collected: false },
+];
+
+// 3 Farway Trees (Walk up & press E to teleport mysteriously!)
+const farwayTrees = [
+  { x: -34, z: 54, name: 'Lake Farway Tree' },
+  { x: 48, z: 50, name: 'East Jungle Farway Tree' },
+  { x: -24, z: -48, name: 'Kothi Trail Farway Tree' },
+];
+
+// 6 Smiling Night Monsters (emerge from jungle at night)
+const monsters = [
+  { x: -68, z: 32, homeX: -68, homeZ: 32, ry: 0, phase: 0.4 },
+  { x: 64, z: 26, homeX: 64, homeZ: 26, ry: 1.2, phase: 1.6 },
+  { x: -48, z: -46, homeX: -48, homeZ: -46, ry: 2.1, phase: 2.7 },
+  { x: 42, z: -48, homeX: 42, homeZ: -48, ry: 3.1, phase: 3.8 },
+  { x: 4, z: 62, homeX: 4, homeZ: 62, ry: 0.8, phase: 4.5 },
+  { x: -66, z: -20, homeX: -66, homeZ: -20, ry: 2.5, phase: 5.2 },
+];
+
+// ============================================================
+// 7. PLAYER, CAMERA, AUDIO & GAME STATE
+// ============================================================
+const player = {
+  x: 0, z: 6.2, ry: Math.PI,
+  hp: 100, talismansHeld: 0,
+  walkPhase: 0, inCar: null,
+  flashlight: true, hurtCd: 0
+};
+
+const cam = {
+  yaw: 0, pitch: 0.27, dist: 17.5, mode: 0, // 0=3rd, 1=Close, 2=GTA Overhead
+  pos: [0, 6, 18], target: [0, 1.5, 0]
+};
+
+// Time of Day: 0..24 hours (starts crisp moody late morning 11:30)
+const timeState = { hour: 11.5, auto: false, speed: 0.14, lastBellNight: -1 };
+let gameStarted = false, mapOpen = false, muted = false, toastTimer = null;
+let dangerLevel = 0, loopFlashAlpha = 0;
+
+// Procedural Web Audio (Ambient Wind, Bell, Engine, Shimmer, Heartbeat)
+let audioCtx = null, engineOsc = null, engineGain = null, windGain = null;
+function initAudio() {
+  if (audioCtx) return;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    // Soft wind noise bed
+    const len = audioCtx.sampleRate * 2;
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.4;
+    const src = audioCtx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const filt = audioCtx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 340;
+    windGain = audioCtx.createGain(); windGain.gain.value = 0.035;
+    src.connect(filt).connect(windGain).connect(audioCtx.destination); src.start();
+    // Engine hum oscillator
+    engineOsc = audioCtx.createOscillator(); engineOsc.type = 'sawtooth'; engineOsc.frequency.value = 46;
+    const eFilt = audioCtx.createBiquadFilter(); eFilt.type = 'lowpass'; eFilt.frequency.value = 180;
+    engineGain = audioCtx.createGain(); engineGain.gain.value = 0;
+    engineOsc.connect(eFilt).connect(engineGain).connect(audioCtx.destination); engineOsc.start();
+  } catch (e) {}
+}
+function playTone(freq, dur, vol = 0.1, type = 'sine', endFreq = freq) {
+  if (!audioCtx || muted) return;
+  const now = audioCtx.currentTime;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, now);
+  if (endFreq !== freq) o.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+  g.gain.setValueAtTime(vol, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+  o.connect(g).connect(audioCtx.destination);
+  o.start(now); o.stop(now + dur);
+}
+function playBell() {
+  playTone(220, 2.2, 0.14, 'sine', 218);
+  playTone(440, 1.4, 0.06, 'triangle', 436);
+}
+let hbTimer = 0;
+
+// UI helpers
+const el = (id) => document.getElementById(id);
+function showToast(msg, ms = 2600) {
+  const t = el('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+// ============================================================
+// 8. INPUT HANDLING (Keyboard, Drag Orbit, Wheel Zoom, Touch)
+// ============================================================
+const keys = {};
+let dragging = false, lastX = 0, lastY = 0;
+
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (!gameStarted) return;
+  initAudio();
+  if (e.code === 'KeyF') toggleCar();
+  if (e.code === 'KeyE') interact();
+  if (e.code === 'KeyT') cycleTimeMode();
+  if (e.code === 'KeyV') cycleCamera();
+  if (e.code === 'KeyL') { player.flashlight = !player.flashlight; showToast(player.flashlight ? 'Flashlight ON' : 'Flashlight OFF', 1200); }
+  if (e.code === 'KeyM') toggleMap();
+  if (e.code === 'Escape' && mapOpen) toggleMap(false);
+});
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+canvas.addEventListener('pointerdown', (e) => {
+  dragging = true; lastX = e.clientX; lastY = e.clientY; initAudio();
+});
+window.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  cam.yaw -= dx * 0.0065;
+  cam.pitch = clamp(cam.pitch + dy * 0.0055, 0.08, 1.25);
+});
+window.addEventListener('pointerup', () => { dragging = false; });
+canvas.addEventListener('wheel', (e) => {
+  cam.dist = clamp(cam.dist + e.deltaY * 0.012, 6, 30);
+}, { passive: true });
+
+// Touch buttons
+document.querySelectorAll('.touch-btn').forEach(btn => {
+  const k = btn.dataset.key, act = btn.dataset.act;
+  if (k) {
+    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); initAudio(); keys[k] = true; });
+    btn.addEventListener('pointerup', () => { keys[k] = false; });
+    btn.addEventListener('pointerleave', () => { keys[k] = false; });
+  } else if (act === 'car') {
+    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); initAudio(); toggleCar(); });
+  }
+});
+
+// HUD Buttons
+el('btnStart').onclick = () => {
+  initAudio(); gameStarted = true;
+  el('introOverlay').style.display = 'none';
+  showToast('Welcome to Kali Marg — Road par jao aur town ghoomo!', 3200);
+};
+el('btnRespawn').onclick = () => {
+  player.hp = 100; player.inCar = null; player.x = 18; player.z = -5.5;
+  el('deathOverlay').style.display = 'none';
+  showToast('Police Chowki par respawn ho gaye');
+};
+el('btnTime').onclick = () => { initAudio(); cycleTimeMode(); };
+el('btnCam').onclick = () => cycleCamera();
+el('btnLight').onclick = () => { player.flashlight = !player.flashlight; showToast(player.flashlight ? 'Flashlight ON' : 'Flashlight OFF', 1100); };
+el('btnMap').onclick = () => toggleMap();
+el('btnCloseMap').onclick = () => toggleMap(false);
+el('minimapWrap').onclick = () => toggleMap(true);
+el('interactPrompt').onclick = () => interact();
+el('btnMute').onclick = () => {
+  muted = !muted;
+  el('btnMute').textContent = muted ? '🔇' : '🔊';
+  if (windGain) windGain.gain.value = muted ? 0 : 0.035;
+};
+
+function cycleTimeMode() {
+  if (!timeState.auto && timeState.hour < 16) {
+    timeState.hour = 18.2; el('btnTime').textContent = 'Dusk (T)';
+    playBell(); showToast('Shaam ki ghanti baj gayi — Ghar mein Kavach lagao!');
+  } else if (!timeState.auto && timeState.hour < 20) {
+    timeState.hour = 22.8; player.flashlight = true; el('btnTime').textContent = 'Night (T)';
+    showToast('Raat ho chuki hai — Jungle se Monsters nikal rahe hain!');
+  } else if (!timeState.auto) {
+    timeState.auto = true; el('btnTime').textContent = 'Auto (T)';
+    showToast('Auto Day/Night Cycle ON');
+  } else {
+    timeState.auto = false; timeState.hour = 11.5; el('btnTime').textContent = 'Day (T)';
+    showToast('Subah ho gayi — Town safe hai');
+  }
+}
+
+function cycleCamera() {
+  cam.mode = (cam.mode + 1) % 3;
+  const labels = ['3rd Person', 'Close View', 'GTA Overhead'];
+  showToast('Camera: ' + labels[cam.mode], 1200);
+}
+
+function toggleMap(force) {
+  mapOpen = force !== undefined ? force : !mapOpen;
+  el('mapModal').classList.toggle('open', mapOpen);
+  if (mapOpen) drawFullMap();
+}
+
+// Click on Full Map to fast-travel to landmarks
+el('fullMapCanvas').addEventListener('click', (e) => {
+  const rect = e.target.getBoundingClientRect();
+  const nx = (e.clientX - rect.left) / rect.width;
+  const ny = (e.clientY - rect.top) / rect.height;
+  const wx = (nx - 0.5) * 230;
+  const wz = (ny - 0.5) * 184;
+  player.x = clamp(wx, -98, 98);
+  player.z = clamp(wz, -82, 82);
+  if (player.inCar) { player.inCar.x = player.x; player.inCar.z = player.z; player.inCar.speed = 0; }
+  toggleMap(false);
+  showToast('Fast-traveled!');
+  playTone(520, 0.25, 0.08, 'sine', 780);
+});
+
+// ============================================================
+// 9. GAMEPLAY ACTIONS (Car, Kavach, Safe House, Farway Tree)
+// ============================================================
+let currentInteract = null;
+
+function toggleCar() {
+  if (player.inCar) {
+    const c = player.inCar;
+    player.x = c.x - Math.cos(c.ry) * 2.2;
+    player.z = c.z + Math.sin(c.ry) * 2.2;
+    player.inCar = null;
+    c.speed = 0;
+    showToast('Gaadi se utar gaye');
+    return;
+  }
+  for (const c of cars) {
+    if (Math.hypot(player.x - c.x, player.z - c.z) < 3.6) {
+      player.inCar = c;
+      cam.yaw = c.ry + Math.PI;
+      showToast(`${c.name} start — WASD se chalao!`);
+      playTone(120, 0.3, 0.08, 'sawtooth', 85);
+      return;
+    }
+  }
+}
+
+function getNearestInteract() {
+  if (player.inCar) return null;
+  for (const t of talismans) {
+    if (!t.collected && Math.hypot(player.x - t.x, player.z - t.z) < 2.8) {
+      return { type: 'talisman', item: t, label: `Kavach uthao (${t.name})` };
+    }
+  }
+  for (const sh of safeHouses) {
+    if (!sh.sealed && player.talismansHeld > 0 && Math.hypot(player.x - sh.doorX, player.z - sh.doorZ) < 3.6) {
+      return { type: 'seal', item: sh, label: `${sh.name} par Kavach lagao (Safe)` };
+    }
+  }
+  for (const ft of farwayTrees) {
+    if (Math.hypot(player.x - ft.x, player.z - ft.z) < 3.2) {
+      return { type: 'farway', item: ft, label: `Farway Tree mein ghuso (Teleport)` };
+    }
+  }
+  for (const c of cars) {
+    if (Math.hypot(player.x - c.x, player.z - c.z) < 3.6) {
+      return { type: 'car', item: c, label: `${c.name} chalao (F)` };
+    }
+  }
+  return null;
+}
+
+function interact() {
+  const act = getNearestInteract();
+  if (!act) return;
+  if (act.type === 'car') { toggleCar(); return; }
+  if (act.type === 'talisman') {
+    act.item.collected = true;
+    player.talismansHeld++;
+    playTone(580, 0.45, 0.1, 'triangle', 880);
+    showToast(`◈ ${act.item.name} mil gaya! Ghar ke darwaze par lagao.`);
+  } else if (act.type === 'seal') {
+    act.item.sealed = true;
+    player.talismansHeld--;
+    playTone(392, 0.6, 0.12, 'sine', 523);
+    showToast(`⌂ ${act.item.name} ab SEALED & SAFE hai! Monsters andar nahi aa sakte.`);
+  } else if (act.type === 'farway') {
+    const dests = [[0, -56, 'Colony Kothi Hill'], [-42, 46, 'Brundles Lake'], [26, 65, 'Talisman Hut'], [0, 6, 'Town Center'], [-76, -64, 'Hidden Lighthouse']];
+    const pick = dests[Math.floor(Math.random() * dests.length)];
+    player.x = pick[0]; player.z = pick[1];
+    loopFlashAlpha = 0.85;
+    playTone(320, 0.65, 0.1, 'sine', 960);
+    showToast(`✦ Farway Tree teleported you to ${pick[2]}!`);
+  }
+}
+
+function resolveCollisions(x, z, r) {
+  let nx = x, nz = z;
+  for (const c of colliders) {
+    const ex = c.hx + r, ez = c.hz + r;
+    const dx = nx - c.x, dz = nz - c.z;
+    if (Math.abs(dx) < ex && Math.abs(dz) < ez) {
+      const ox = ex - Math.abs(dx), oz = ez - Math.abs(dz);
+      if (ox < oz) nx += dx >= 0 ? ox : -ox;
+      else nz += dz >= 0 ? oz : -oz;
+    }
+  }
+  // Keep inside valley boundary (except X along clean looping highway)
+  nz = clamp(nz, -92, 92);
+  if (Math.abs(nz) > 10.5) nx = clamp(nx, -98, 98);
+  return [nx, nz];
+}
+
+function isPlayerProtected() {
+  for (const sh of safeHouses) {
+    if (sh.sealed && Math.hypot(player.x - sh.doorX, player.z - sh.doorZ) < 6.0) return true;
+    if (sh.sealed && Math.abs(player.x - sh.x) < sh.w*0.5 + 2.8 && Math.abs(player.z - sh.z) < sh.d*0.5 + 3.2) return true;
+  }
+  return false;
+}
+
+function getZoneName(x, z) {
+  if (z < -48 && Math.abs(x) < 26) return 'Colony Kothi · Hilltop';
+  if (x < -64 && z < -54) return 'Hidden Lighthouse Bluff';
+  if (x > 52 && z < -46) return 'Radio Tower Ridge';
+  if (Math.hypot(x + 56, z - 48) < 22) return 'Brundles Lake';
+  if (z > 60 && x > 14) return 'Talisman Cave · Deep Jungle';
+  if (Math.abs(z) < 9 && x < -65) return 'Fallen Tree · Loop Highway';
+  if (Math.abs(z) < 10) return 'Clean Main Highway · Loop';
+  if (z > 24 && Math.abs(x) < 48) return 'Residential Lane · Indian Houses';
+  if (x > 34 && z > 12) return 'Chhota Mandir Courtyard';
+  if (Math.abs(z) > 48 || Math.abs(x) > 64) return 'Deep Pine Jungle';
+  return 'Kali Marg Town Center';
+}
+
+// ============================================================
+// 10. UPDATE LOOP (Movement, Driving, Seamless Loop, AI, Time)
+// ============================================================
+function getLighting(hour) {
+  // Smooth keyframe blending for atmospheric FROM-style daylight, amber dusk, deep blue night
+  const kDay = {
+    sunDir: [0.42, 0.78, 0.46], sunCol: [0.95, 0.90, 0.80],
+    ambSky: [0.56, 0.64, 0.70], ambGnd: [0.24, 0.28, 0.22],
+    fog: [0.64, 0.71, 0.74], fogDen: 0.0085, sky: [0.58, 0.67, 0.72],
+    nightFactor: 0.0
+  };
+  const kDusk = {
+    sunDir: [-0.82, 0.22, 0.42], sunCol: [0.98, 0.56, 0.28],
+    ambSky: [0.46, 0.34, 0.36], ambGnd: [0.18, 0.14, 0.13],
+    fog: [0.46, 0.36, 0.32], fogDen: 0.0125, sky: [0.36, 0.26, 0.28],
+    nightFactor: 0.55
+  };
+  const kNight = {
+    sunDir: [-0.25, 0.75, -0.5], sunCol: [0.18, 0.26, 0.42],
+    ambSky: [0.11, 0.15, 0.24], ambGnd: [0.05, 0.06, 0.09],
+    fog: [0.055, 0.075, 0.115], fogDen: 0.0195, sky: [0.045, 0.06, 0.098],
+    nightFactor: 1.0
+  };
+
+  let a = kDay, b = kDay, t = 0;
+  if (hour >= 16 && hour < 19) { a = kDay; b = kDusk; t = smoothstep(16, 19, hour); }
+  else if (hour >= 19 && hour < 21) { a = kDusk; b = kNight; t = smoothstep(19, 21, hour); }
+  else if (hour >= 21 || hour < 5) { a = kNight; b = kNight; t = 0; }
+  else if (hour >= 5 && hour < 7.5) { a = kNight; b = kDusk; t = smoothstep(5, 7.5, hour); }
+  else if (hour >= 7.5 && hour < 9.5) { a = kDusk; b = kDay; t = smoothstep(7.5, 9.5, hour); }
+
+  const sd = lerp3(a.sunDir, b.sunDir, t);
+  const sl = Math.hypot(...sd) || 1;
+  return {
+    sunDir: [sd[0]/sl, sd[1]/sl, sd[2]/sl],
+    sunCol: lerp3(a.sunCol, b.sunCol, t),
+    ambSky: lerp3(a.ambSky, b.ambSky, t),
+    ambGnd: lerp3(a.ambGnd, b.ambGnd, t),
+    fog: lerp3(a.fog, b.fog, t),
+    fogDen: lerp(a.fogDen, b.fogDen, t),
+    sky: lerp3(a.sky, b.sky, t),
+    nightFactor: lerp(a.nightFactor, b.nightFactor, t)
+  };
+}
+
+let lastT = performance.now(), simT = 0;
+
+function update(dt) {
+  simT += dt;
+  if (loopFlashAlpha > 0) loopFlashAlpha = Math.max(0, loopFlashAlpha - dt * 1.4);
+  if (player.hurtCd > 0) player.hurtCd -= dt;
+
+  // Time progression
+  if (timeState.auto && gameStarted) {
+    const prev = timeState.hour;
+    timeState.hour = (timeState.hour + dt * timeState.speed) % 24;
+    if (prev < 18.0 && timeState.hour >= 18.0) {
+      playBell(); showToast('🔔 Sunset Bell! Raat hone wali hai — ghar mein Kavach lagao!');
+    }
+  }
+  const lit = getLighting(timeState.hour);
+  const isNight = lit.nightFactor > 0.65;
+
+  // Player / Vehicle controls
+  const fwd = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+  const turn = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+  const sprint = keys['ShiftLeft'] || keys['ShiftRight'];
+
+  if (gameStarted && !mapOpen && player.hp > 0) {
+    if (player.inCar) {
+      const c = player.inCar;
+      const accel = sprint ? 22 : 14;
+      if (fwd !== 0) c.speed += fwd * accel * dt;
+      else c.speed *= Math.pow(0.18, dt);
+      const maxS = sprint ? 26 : 18;
+      c.speed = clamp(c.speed, -8, maxS);
+      c.steer = lerp(c.steer, turn * 0.45, Math.min(1, dt * 8));
+      if (Math.abs(c.speed) > 0.25) {
+        const dir = c.speed >= 0 ? 1 : -1;
+        c.ry += turn * dir * clamp(Math.abs(c.speed)/8, 0.2, 1.0) * 1.95 * dt;
+      }
+      const nx = c.x + Math.sin(c.ry) * c.speed * dt;
+      const nz = c.z + Math.cos(c.ry) * c.speed * dt;
+      const [rx, rz] = resolveCollisions(nx, nz, 1.4);
+      if (Math.hypot(rx - nx, rz - nz) > 0.08) c.speed *= 0.35;
+      c.x = rx; c.z = nz;
+      // Seamless FROM highway loop!
+      if (Math.abs(c.z) < 11) {
+        if (c.x > LOOP_HALF) { c.x -= LOOP_HALF * 2; loopFlashAlpha = 0.72; showToast('↻ Road looped! Exit nahi hai — wapas Kali Marg aa gaye.'); }
+        if (c.x < -LOOP_HALF) { c.x += LOOP_HALF * 2; loopFlashAlpha = 0.72; showToast('↻ Road looped! Exit nahi hai — wapas Kali Marg aa gaye.'); }
+      }
+      player.x = c.x; player.z = c.z; player.ry = c.ry;
+      if (!dragging) cam.yaw += normAngle((c.ry + Math.PI) - cam.yaw) * Math.min(1, dt * 3.4);
+      if (engineGain && !muted) {
+        engineGain.gain.value = 0.032 + Math.abs(c.speed) * 0.0018;
+        engineOsc.frequency.value = 46 + Math.abs(c.speed) * 3.8;
+      }
+      el('speedo').style.display = 'flex';
+      el('speedVal').textContent = Math.round(Math.abs(c.speed) * 3.6);
+      el('carName').textContent = c.name;
+    } else {
+      if (engineGain) engineGain.gain.value = 0;
+      el('speedo').style.display = 'none';
+      const moveSpeed = sprint ? 9.8 : 5.6;
+      const mx = fwd * -Math.sin(cam.yaw) + turn * -Math.cos(cam.yaw);
+      const mz = fwd * -Math.cos(cam.yaw) + turn * Math.sin(cam.yaw);
+      const ml = Math.hypot(mx, mz);
+      if (ml > 0.01) {
+        const vx = (mx / ml) * moveSpeed, vz = (mz / ml) * moveSpeed;
+        const [rx, rz] = resolveCollisions(player.x + vx * dt, player.z + vz * dt, 0.52);
+        player.x = rx; player.z = rz;
+        // Seamless FROM highway loop on foot too!
+        if (Math.abs(player.z) < 11) {
+          if (player.x > LOOP_HALF) { player.x -= LOOP_HALF * 2; loopFlashAlpha = 0.7; showToast('↻ Road looped back into Kali Marg!'); }
+          if (player.x < -LOOP_HALF) { player.x += LOOP_HALF * 2; loopFlashAlpha = 0.7; showToast('↻ Road looped back into Kali Marg!'); }
+        }
+        const targetRy = Math.atan2(vx, vz);
+        player.ry += normAngle(targetRy - player.ry) * Math.min(1, dt * 11);
+        player.walkPhase += dt * (sprint ? 12 : 8);
+      } else {
+        player.walkPhase *= 0.85;
+      }
+    }
+  }
+
+  // Night Monsters AI (stalk player at night; STOP outside Talisman-sealed houses!)
+  let closestM = 999;
+  const protectedNow = isPlayerProtected();
+  for (const m of monsters) {
+    m.phase += dt * 3.0;
+    if (isNight && gameStarted && player.hp > 0) {
+      const dx = player.x - m.x, dz = player.z - m.z;
+      const dist = Math.hypot(dx, dz);
+      closestM = Math.min(closestM, dist);
+      // Monster stops outside sealed house threshold!
+      let blockedBySafe = false;
+      for (const sh of safeHouses) {
+        if (sh.sealed && Math.hypot(m.x - sh.doorX, m.z - sh.doorZ) < 6.4 && protectedNow) {
+          blockedBySafe = true; break;
+        }
+      }
+      if (!blockedBySafe && dist > 1.5 && dist < 85) {
+        const sp = 2.65;
+        m.x += (dx / dist) * sp * dt;
+        m.z += (dz / dist) * sp * dt;
+        m.ry = Math.atan2(dx, dz);
+      } else if (blockedBySafe) {
+        // Eerie pacing outside talisman barrier
+        m.x += Math.cos(m.phase * 0.4) * 0.55 * dt;
+        m.ry = Math.atan2(dx, dz);
+      }
+      if (!protectedNow && dist < 1.85 && player.hurtCd <= 0) {
+        const dmg = player.inCar ? 8 : 22;
+        player.hp = Math.max(0, player.hp - dmg);
+        player.hurtCd = 1.25;
+        playTone(110, 0.35, 0.16, 'sawtooth', 55);
+        showToast(player.inCar ? 'Monster scratched the car — DRIVE!' : 'Monster ne hamla kiya! Safe ghar mein bhaago!');
+        if (player.hp <= 0) el('deathOverlay').style.display = 'flex';
+      }
+    } else {
+      // Retreat quietly to jungle homes during day
+      const dx = m.homeX - m.x, dz = m.homeZ - m.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 1.0) { m.x += (dx/d)*4*dt; m.z += (dz/d)*4*dt; }
+    }
+  }
+
+  // Heartbeat danger vignette when monster nears at night
+  dangerLevel = isNight && !protectedNow ? clamp(1 - (closestM - 4) / 22, 0, 1) : 0;
+  el('dangerVignette').style.opacity = dangerLevel * (0.45 + 0.35 * Math.sin(simT * 6));
+  if (dangerLevel > 0.3 && !muted && audioCtx) {
+    hbTimer -= dt;
+    if (hbTimer <= 0) { playTone(62, 0.18, 0.08 * dangerLevel, 'sine', 38); hbTimer = 0.72 - dangerLevel * 0.28; }
+  }
+
+  // Camera follow
+  const pY = getTerrainY(player.x, player.z);
+  const modeDist = cam.mode === 0 ? cam.dist : (cam.mode === 1 ? 6.8 : 23.0);
+  const modePitch = cam.mode === 2 ? 1.15 : cam.pitch;
+  if (!gameStarted) {
+    // Cinematic slow pan showing clean highway + Indian houses + Colony Kothi
+    const a = simT * 0.11;
+    cam.target = [0, 3.2, -10];
+    cam.pos = [Math.sin(a) * 44, 15.5, 28 + Math.cos(a) * 14];
+  } else {
+    cam.target = [player.x, pY + (player.inCar ? 1.8 : 2.1), player.z];
+    const dXZ = Math.cos(modePitch) * modeDist;
+    const tx = cam.target[0] + Math.sin(cam.yaw) * dXZ;
+    const tz = cam.target[2] + Math.cos(cam.yaw) * dXZ;
+    const minY = getTerrainY(tx, tz) + 1.5;
+    const ty = Math.max(minY, cam.target[1] + Math.sin(modePitch) * modeDist);
+    cam.pos = lerp3(cam.pos, [tx, ty, tz], Math.min(1, dt * 8));
+  }
+
+  // HUD updates
+  const hh = Math.floor(timeState.hour), mm = Math.floor((timeState.hour % 1) * 60);
+  const icon = isNight ? '🌙' : (lit.nightFactor > 0.25 ? '🌇' : '☀');
+  el('clockPill').textContent = `${icon} ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
+  el('phaseDot').style.background = isNight ? '#e2554f' : (lit.nightFactor > 0.25 ? '#e59a4a' : '#4fd18b');
+  el('talismanPill').textContent = `◈ ${player.talismansHeld} Held`;
+  const sealedCnt = safeHouses.filter(s => s.sealed).length;
+  el('safePill').textContent = `⌂ ${sealedCnt} Safe`;
+  el('safePill').className = sealedCnt > 0 ? 'pill safe' : 'pill';
+  el('hpBar').style.width = `${player.hp}%`;
+  el('hpBar').style.background = player.hp > 50 ? 'var(--safe)' : (player.hp > 25 ? 'var(--accent)' : 'var(--danger)');
+  el('zoneLabel').textContent = getZoneName(player.x, player.z) + (protectedNow ? ' · SAFE' : '');
+  el('loopFlash').style.opacity = loopFlashAlpha;
+
+  currentInteract = gameStarted && !mapOpen ? getNearestInteract() : null;
+  const ip = el('interactPrompt');
+  if (currentInteract) {
+    ip.style.display = 'flex';
+    el('interactText').textContent = currentInteract.label;
+  } else {
+    ip.style.display = 'none';
+  }
+}
+
+// ============================================================
+// 11. RENDER FRAME
+// ============================================================
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.floor(Math.max(300, window.innerWidth) * dpr);
+  canvas.height = Math.floor(Math.max(430, window.innerHeight) * dpr);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+window.addEventListener('resize', resize);
+resize();
+
+function render() {
+  const lit = getLighting(timeState.hour);
+  const night = lit.nightFactor;
+
+  gl.clearColor(lit.sky[0], lit.sky[1], lit.sky[2], 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  const proj = M4.perspective(0.88, canvas.width / Math.max(1, canvas.height), 0.3, 280);
+  const view = M4.lookAt(cam.pos, cam.target, [0, 1, 0]);
+  gl.uniformMatrix4fv(loc.uProj, false, proj);
+  gl.uniformMatrix4fv(loc.uView, false, view);
+  gl.uniform3f(loc.uCamPos, cam.pos[0], cam.pos[1], cam.pos[2]);
+  gl.uniform3f(loc.uSunDir, lit.sunDir[0], lit.sunDir[1], lit.sunDir[2]);
+  gl.uniform3f(loc.uSunColor, lit.sunCol[0], lit.sunCol[1], lit.sunCol[2]);
+  gl.uniform3f(loc.uAmbSky, lit.ambSky[0], lit.ambSky[1], lit.ambSky[2]);
+  gl.uniform3f(loc.uAmbGround, lit.ambGnd[0], lit.ambGnd[1], lit.ambGnd[2]);
+  gl.uniform3f(loc.uFogColor, lit.fog[0], lit.fog[1], lit.fog[2]);
+  gl.uniform1f(loc.uFogDensity, lit.fogDen);
+
+  // Nearest 8 dynamic point lights (streetlights + Diner neon)
+  const sortedLights = streetLights
+    .map(p => ({ p, d: (p[0]-player.x)**2 + (p[2]-player.z)**2 }))
+    .sort((a,b) => a.d - b.d)
+    .slice(0, 7);
+  const lPos = new Float32Array(24), lCol = new Float32Array(24), lRng = new Float32Array(8);
+  const lStrength = 0.25 + night * 1.15;
+  sortedLights.forEach((l, i) => {
+    lPos[i*3]=l.p[0]; lPos[i*3+1]=l.p[1]; lPos[i*3+2]=l.p[2];
+    lCol[i*3]=1.0*lStrength; lCol[i*3+1]=0.82*lStrength; lCol[i*3+2]=0.52*lStrength;
+    lRng[i] = 18.0;
+  });
+  // Diner neon warm red-orange pool
+  lPos[21]=-20; lPos[22]=4.2; lPos[23]=-9.0;
+  lCol[21]=1.2*lStrength; lCol[22]=0.48*lStrength; lCol[23]=0.26*lStrength;
+  lRng[7] = 19.0;
+  gl.uniform3fv(loc.uLPos, lPos);
+  gl.uniform3fv(loc.uLCol, lCol);
+  gl.uniform1fv(loc.uLRange, lRng);
+
+  // Flashlight / Car Headlights Spotlight
+  const pY = getTerrainY(player.x, player.z);
+  const spotOn = player.inCar ? night > 0.2 : (player.flashlight && night > 0.15);
+  if (spotOn) {
+    const dirX = Math.sin(player.ry), dirZ = Math.cos(player.ry);
+    gl.uniform3f(loc.uSpotPos, player.x + dirX*1.0, pY + 1.4, player.z + dirZ*1.0);
+    gl.uniform3f(loc.uSpotDir, dirX, -0.06, dirZ);
+    gl.uniform3f(loc.uSpotCol, 1.0, 0.94, 0.78);
+    gl.uniform1f(loc.uSpotRange, player.inCar ? 40.0 : 24.0);
+  } else {
+    gl.uniform1f(loc.uSpotRange, 0.0);
+  }
+
+  // Draw Static Batched World
+  const id = M4.id();
+  drawMesh(M.terrain, TEX.grass, id);
+  drawMesh(M.roadH, TEX.roadH, id, { specPow: 24 });
+  drawMesh(M.roadSide, TEX.roadSide, id, { specPow: 22 });
+  drawMesh(M.sidewalk, TEX.sidewalk, id);
+  drawMesh(M.dirt, TEX.dirt, id);
+  drawMesh(M.plaster, TEX.plaster, id);
+  drawMesh(M.door, TEX.door, id);
+  drawMesh(M.winGlow, TEX.white, id, { emissive: night > 0.25 ? 0.96 : 0.14, tint: night > 0.25 ? [1.0, 0.84, 0.52] : [0.22, 0.28, 0.34] });
+  drawMesh(M.win, TEX.window, id);
+  drawMesh(M.solid, TEX.white, id, { specPow: 12 });
+  drawMesh(M.emissive, TEX.white, id, { emissive: 0.25 + night * 0.95 });
+  drawMesh(M.water, TEX.white, id, { alpha: 0.82, specPow: 64 });
+  for (const s of M.signs) drawMesh(s.mesh, s.tex, id, { emissive: night * 0.65 });
+
+  // Blinking red radio tower beacon
+  if (Math.sin(simT * 3.2) > 0.0) {
+    drawMesh(DYN.eyeGlow, TEX.white, M4.trs(66, getTerrainY(66,-64)+30.3, -64, 0, 5.5, 5.5, 5.5), { emissive: 1.0, tint: [1,0.18,0.15] });
+  }
+
+  // Rotating Lighthouse Beam
+  const ly = getTerrainY(-78, -74) + 18.2;
+  drawMesh(DYN.beamCone, TEX.white, M4.trs(-78, ly, -74, simT * 0.55, 1, 1, 1), { emissive: 1.0, alpha: 0.14 + night * 0.22 });
+
+  // Draw Drivable Cars
+  for (const c of cars) {
+    const cy = getTerrainY(c.x, c.z);
+    drawMesh(DYN.shadow, TEX.shadow, M4.trs(c.x, cy + 0.08, c.z, c.ry, 2.5, 1, 4.9));
+    const cm = M4.trs(c.x, cy, c.z, c.ry, 1, 1, 1);
+    drawMesh(c.mesh.body, TEX.white, cm, { specPow: 32 });
+    drawMesh(c.mesh.glass, TEX.white, cm, { specPow: 64 });
+    drawMesh(c.mesh.lights, TEX.white, cm, { emissive: night > 0.2 ? 1.0 : 0.2 });
+    drawMesh(c.mesh.tails, TEX.white, cm, { emissive: player.inCar === c ? 0.95 : 0.2 });
+    if (night > 0.25) {
+      drawMesh(DYN.beamCone, TEX.white, M4.trs(c.x + Math.sin(c.ry)*2.1, cy + 0.18, c.z + Math.cos(c.ry)*2.1, c.ry + Math.PI, 0.24, 1, 0.24), { emissive: 1.0, alpha: 0.20 * night });
+    }
+    // 4 wheels
+    const wPos = [[-0.95, 0.36, 1.32],[0.95, 0.36, 1.32],[-0.95, 0.36, -1.32],[0.95, 0.36, -1.32]];
+    wPos.forEach((wp, wi) => {
+      const cc = Math.cos(c.ry), ss = Math.sin(c.ry);
+      const wx = c.x + wp[0]*cc + wp[2]*ss;
+      const wz = c.z - wp[0]*ss + wp[2]*cc;
+      drawMesh(DYN.wheel, TEX.white, M4.trs(wx, cy + wp[1], wz, c.ry + (wi < 2 ? c.steer : 0), 1, 1, 1));
+    });
+  }
+
+  // Draw Player (if on foot)
+  if (!player.inCar) {
+    drawMesh(DYN.shadow, TEX.shadow, M4.trs(player.x, pY + 0.08, player.z, 0, 1.25, 1, 1.25));
+    const swing = Math.sin(player.walkPhase) * 0.28;
+    const c = Math.cos(player.ry), s = Math.sin(player.ry);
+    const pt = (lx, ly, lz, sc = [1,1,1]) => M4.trs(player.x + lx*c + lz*s, pY + ly, player.z - lx*s + lz*c, player.ry, sc[0], sc[1], sc[2]);
+    // Legs
+    drawMesh(DYN.limb, TEX.white, pt(-0.16, 0.36,  swing), { tint: [0.18, 0.22, 0.28] });
+    drawMesh(DYN.limb, TEX.white, pt( 0.16, 0.36, -swing), { tint: [0.18, 0.22, 0.28] });
+    // Indian-style mustard/teal kurta-jacket torso + backpack
+    drawMesh(DYN.torso, TEX.white, pt(0, 1.06, 0), { tint: [0.80, 0.56, 0.26] });
+    drawMesh(DYN.pack, TEX.white, pt(0, 1.06, -0.24));
+    // Arms
+    drawMesh(DYN.limb, TEX.white, pt(-0.40, 1.04, -swing*0.7, [0.75,0.88,0.75]), { tint: [0.80, 0.56, 0.26] });
+    drawMesh(DYN.limb, TEX.white, pt( 0.40, 1.04,  swing*0.7, [0.75,0.88,0.75]), { tint: [0.80, 0.56, 0.26] });
+    // Head
+    drawMesh(DYN.head, TEX.white, pt(0, 1.66, 0), { tint: [0.72, 0.50, 0.36] });
+    drawMesh(DYN.head, TEX.white, pt(0, 1.82, -0.02, [1.04, 0.38, 1.04]), { tint: [0.12, 0.10, 0.09] });
+  }
+
+  // Collectible Kavach / Talismans
+  for (const t of talismans) {
+    if (t.collected) continue;
+    const ty = getTerrainY(t.x, t.z) + 1.05 + Math.sin(simT * 2.8) * 0.16;
+    drawMesh(DYN.talisman, TEX.white, M4.trs(t.x, ty, t.z, simT * 1.6, 1, 1, 1), { emissive: 0.92 });
+  }
+  // Glowing Kavach mounted on SEALED safe houses
+  for (const sh of safeHouses) {
+    if (!sh.sealed) continue;
+    const hp = sh.hookPos;
+    drawMesh(DYN.talisman, TEX.white, M4.trs(hp[0], hp[1], hp[2], 0, 0.85, 0.85, 0.85), { emissive: 1.0, tint: [0.65, 1.0, 0.72] });
+  }
+
+  // Farway Trees with swirling eerie hollow portal
+  for (const ft of farwayTrees) {
+    const fy = getTerrainY(ft.x, ft.z);
+    drawMesh(DYN.farwayPortal, TEX.white, M4.trs(ft.x, fy, ft.z, 0, 1, 1, 1));
+    const pulse = 0.85 + Math.sin(simT * 3.0) * 0.16;
+    drawMesh(DYN.portalGlow, TEX.white, M4.trs(ft.x, fy + 1.4, ft.z + 0.65, simT * 0.5, pulse, 1, pulse), { emissive: 1.0, alpha: 0.82 });
+  }
+
+  // Night Monsters (Smiling Walkers)
+  for (const m of monsters) {
+    if (night < 0.35 && Math.hypot(m.x - player.x, m.z - player.z) > 38) continue;
+    const my = getTerrainY(m.x, m.z);
+    const sw = Math.sin(m.phase) * 0.2;
+    const c = Math.cos(m.ry), s = Math.sin(m.ry);
+    const mt = (lx, ly, lz, sc = [1,1,1]) => M4.trs(m.x + lx*c + lz*s, my + ly, m.z - lx*s + lz*c, m.ry, sc[0], sc[1], sc[2]);
+    drawMesh(DYN.shadow, TEX.shadow, M4.trs(m.x, my + 0.08, m.z, 0, 1.4, 1, 1.4));
+    drawMesh(DYN.limb, TEX.white, mt(-0.18, 0.45,  sw, [0.9,1.3,0.9]), { tint: [0.10, 0.11, 0.14] });
+    drawMesh(DYN.limb, TEX.white, mt( 0.18, 0.45, -sw, [0.9,1.3,0.9]), { tint: [0.10, 0.11, 0.14] });
+    drawMesh(DYN.torso, TEX.white, mt(0, 1.32, 0, [1.05, 1.3, 0.9]), { tint: [0.14, 0.15, 0.18] });
+    drawMesh(DYN.head, TEX.white, mt(0, 2.02, 0, [1.05, 1.15, 1.0]), { tint: [0.82, 0.82, 0.80] });
+    // Pale eerie eyes & wide grin glow
+    drawMesh(DYN.eyeGlow, TEX.white, mt(-0.10, 2.06, 0.21), { emissive: 1.0 });
+    drawMesh(DYN.eyeGlow, TEX.white, mt( 0.10, 2.06, 0.21), { emissive: 1.0 });
+    drawMesh(DYN.eyeGlow, TEX.white, mt(0, 1.92, 0.21, [2.1, 0.48, 0.6]), { emissive: 0.95, tint: [0.95, 0.85, 0.82] });
+  }
+}
+
+// ============================================================
+// 12. GTA-STYLE CIRCULAR MINI-MAP & FULL INTERACTIVE MAP
+// ============================================================
+const mmCanvas = el('minimapCanvas');
+const mmCtx = mmCanvas.getContext('2d');
+
+function drawMinimap() {
+  const w = mmCanvas.width, h = mmCanvas.height, cx = w/2, cy = h/2;
+  const scale = 2.05; // px per meter
+  mmCtx.clearRect(0, 0, w, h);
+  mmCtx.save();
+  mmCtx.beginPath(); mmCtx.arc(cx, cy, cx - 2, 0, Math.PI*2); mmCtx.clip();
+
+  // Forest valley base
+  mmCtx.fillStyle = '#1b281e';
+  mmCtx.fillRect(0, 0, w, h);
+
+  const toM = (wx, wz) => [cx + (wx - player.x) * scale, cy + (wz - player.z) * scale];
+
+  // Brundles Lake
+  const [lkx, lky] = toM(-56, 48);
+  mmCtx.fillStyle = '#255061';
+  mmCtx.beginPath(); mmCtx.ellipse(lkx, lky, 17*scale, 12*scale, 0, 0, Math.PI*2); mmCtx.fill();
+
+  // Clean Main Looping Highway
+  mmCtx.strokeStyle = '#535a5f'; mmCtx.lineWidth = 10.4 * scale;
+  const [h1x, h1y] = toM(-140, 0), [h2x, h2y] = toM(140, 0);
+  mmCtx.beginPath(); mmCtx.moveTo(h1x, h1y); mmCtx.lineTo(h2x, h2y); mmCtx.stroke();
+  mmCtx.strokeStyle = '#e5b94c'; mmCtx.lineWidth = 1.6;
+  mmCtx.beginPath(); mmCtx.moveTo(h1x, h1y); mmCtx.lineTo(h2x, h2y); mmCtx.stroke();
+
+  // Side road & Residential lane
+  mmCtx.strokeStyle = '#4c5256'; mmCtx.lineWidth = 7.4 * scale;
+  const [s1x, s1y] = toM(0, 0), [s2x, s2y] = toM(0, 44);
+  mmCtx.beginPath(); mmCtx.moveTo(s1x, s1y); mmCtx.lineTo(s2x, s2y); mmCtx.stroke();
+  mmCtx.lineWidth = 6 * scale;
+  const [l1x, l1y] = toM(-46, 31), [l2x, l2y] = toM(46, 31);
+  mmCtx.beginPath(); mmCtx.moveTo(l1x, l1y); mmCtx.lineTo(l2x, l2y); mmCtx.stroke();
+
+  // Colony Hill dirt curve
+  mmCtx.strokeStyle = '#73604a'; mmCtx.lineWidth = 4.5 * scale;
+  mmCtx.beginPath();
+  for (let i = 0; i <= 16; i++) {
+    const t = i/16;
+    const [kx, ky] = toM(Math.sin(t*Math.PI)*9.5, lerp(-5, -56, t));
+    if (i === 0) mmCtx.moveTo(kx, ky); else mmCtx.lineTo(kx, ky);
+  }
+  mmCtx.stroke();
+
+  // Buildings & Safe Houses
+  for (const sh of safeHouses) {
+    const [bx, by] = toM(sh.x, sh.z);
+    mmCtx.fillStyle = sh.sealed ? '#4fd18b' : '#b8ad99';
+    mmCtx.fillRect(bx - sh.w*0.5*scale, by - sh.d*0.5*scale, sh.w*scale, sh.d*scale);
+    if (sh.sealed) {
+      mmCtx.strokeStyle = '#a6f4c7'; mmCtx.lineWidth = 2;
+      mmCtx.strokeRect(bx - sh.w*0.5*scale, by - sh.d*0.5*scale, sh.w*scale, sh.d*scale);
+    }
+  }
+
+  // Farway trees
+  for (const ft of farwayTrees) {
+    const [fx, fy] = toM(ft.x, ft.z);
+    mmCtx.fillStyle = '#4cc9d6';
+    mmCtx.beginPath(); mmCtx.arc(fx, fy, 4.5, 0, Math.PI*2); mmCtx.fill();
+  }
+  // Talismans
+  for (const t of talismans) {
+    if (t.collected) continue;
+    const [tx, ty] = toM(t.x, t.z);
+    mmCtx.fillStyle = '#e5a64a';
+    mmCtx.beginPath(); mmCtx.moveTo(tx, ty-6); mmCtx.lineTo(tx+6, ty); mmCtx.lineTo(tx, ty+6); mmCtx.lineTo(tx-6, ty); mmCtx.closePath(); mmCtx.fill();
+  }
+  // Cars
+  for (const c of cars) {
+    const [vx, vy] = toM(c.x, c.z);
+    mmCtx.fillStyle = '#53c6ff';
+    mmCtx.fillRect(vx-4, vy-4, 8, 8);
+  }
+  // Night Monsters
+  const lit = getLighting(timeState.hour);
+  if (lit.nightFactor > 0.4) {
+    for (const m of monsters) {
+      const [mx, my] = toM(m.x, m.z);
+      mmCtx.fillStyle = '#e2554f';
+      mmCtx.beginPath(); mmCtx.arc(mx, my, 4.8 + Math.sin(simT*8)*1.2, 0, Math.PI*2); mmCtx.fill();
+    }
+  }
+
+  // Player directional arrow
+  mmCtx.save(); mmCtx.translate(cx, cy); mmCtx.rotate(-player.ry);
+  mmCtx.fillStyle = '#fff'; mmCtx.strokeStyle = '#14181b'; mmCtx.lineWidth = 2;
+  mmCtx.beginPath(); mmCtx.moveTo(0, 9); mmCtx.lineTo(-7, -7); mmCtx.lineTo(0, -3); mmCtx.lineTo(7, -7); mmCtx.closePath();
+  mmCtx.fill(); mmCtx.stroke();
+  mmCtx.restore();
+  mmCtx.restore();
+}
+
+function drawFullMap() {
+  const c = el('fullMapCanvas'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  ctx.fillStyle = '#1a251c'; ctx.fillRect(0, 0, w, h);
+  const toF = (wx, wz) => [w/2 + (wx / 230) * w, h/2 + (wz / 184) * h];
+
+  // Outer mist ring
+  ctx.strokeStyle = 'rgba(200,220,225,0.14)'; ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.strokeRect(26, 22, w-52, h-44);
+  ctx.setLineDash([]);
+
+  // Lake
+  const [lkx, lky] = toF(-56, 48);
+  ctx.fillStyle = '#244e5e';
+  ctx.beginPath(); ctx.ellipse(lkx, lky, 58, 34, 0, 0, Math.PI*2); ctx.fill();
+
+  // Main Looping Highway
+  const [h1x, h1y] = toF(-115, 0), [h2x, h2y] = toF(115, 0);
+  ctx.strokeStyle = '#474e53'; ctx.lineWidth = 26;
+  ctx.beginPath(); ctx.moveTo(h1x, h1y); ctx.lineTo(h2x, h2y); ctx.stroke();
+  ctx.strokeStyle = '#e5b94c'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(h1x, h1y); ctx.lineTo(h2x, h2y); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.72)'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('◄ LOOP', 34, h1y - 18);
+  ctx.textAlign = 'right';
+  ctx.fillText('LOOP ►', w - 34, h2y - 18);
+
+  // Side roads
+  const [s1x, s1y] = toF(0, 0), [s2x, s2y] = toF(0, 44);
+  ctx.strokeStyle = '#41474b'; ctx.lineWidth = 16;
+  ctx.beginPath(); ctx.moveTo(s1x, s1y); ctx.lineTo(s2x, s2y); ctx.stroke();
+  const [l1x, l1y] = toF(-46, 31), [l2x, l2y] = toF(46, 31);
+  ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(l1x, l1y); ctx.lineTo(l2x, l2y); ctx.stroke();
+
+  // Colony hill curve
+  ctx.strokeStyle = '#7b664d'; ctx.lineWidth = 10;
+  ctx.beginPath();
+  for (let i = 0; i <= 18; i++) {
+    const t = i/18;
+    const [kx, ky] = toF(Math.sin(t*Math.PI)*9.5, lerp(-5, -56, t));
+    if (i === 0) ctx.moveTo(kx, ky); else ctx.lineTo(kx, ky);
+  }
+  ctx.stroke();
+
+  // Safe houses
+  for (const sh of safeHouses) {
+    const [bx, by] = toF(sh.x, sh.z);
+    ctx.fillStyle = sh.sealed ? '#4fd18b' : '#b8ad99';
+    ctx.fillRect(bx - 16, by - 10, 32, 20);
+  }
+  // Landmarks
+  for (const lm of landmarks) {
+    const [lx, ly] = toF(lm.x, lm.z);
+    ctx.fillStyle = lm.col;
+    ctx.beginPath(); ctx.arc(lx, ly, 6.5, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#0e1316'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#f3f1ea'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(lm.name, lx, ly - 11);
+  }
+  // Player dot
+  const [px, py] = toF(player.x, player.z);
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#e5a64a'; ctx.lineWidth = 3; ctx.stroke();
+}
+
+// ============================================================
+// 13. MAIN LOOP
+// ============================================================
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  update(dt);
+  render();
+  drawMinimap();
+  if (mapOpen) drawFullMap();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
