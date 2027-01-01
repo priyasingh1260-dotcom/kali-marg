@@ -6,6 +6,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import gsap from 'gsap';
 import GUI from 'lil-gui';
 import Stats from 'stats.js';
@@ -22,6 +23,7 @@ import {
   buildTerrainAndRoads,
 } from './terrain.js';
 import { FARWAY_POS, buildTownBuildings } from './houses.js';
+import { buildHeroStreet1990s } from './heroStreet1990s.js';
 import { buildNatureAndAtmosphere } from './nature.js';
 
 const el = (id) => document.getElementById(id);
@@ -80,12 +82,64 @@ controls.maxDistance = 148;
 controls.target.set(-1.5, 4.4, -18);
 controls.update();
 
-// Post-processing: RenderPass -> half-res UnrealBloomPass -> OutputPass (ACES + sRGB)
+// Post-processing: RenderPass -> half-res UnrealBloomPass -> Cinema Grade -> OutputPass (ACES + sRGB)
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(scene, camera);
 composer.addPass(renderPass);
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(480, 270), 0.32, 0.50, 0.90);
 composer.addPass(bloomPass);
+
+const CinemaGradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uContrast: { value: 1.08 },
+    uSaturation: { value: 1.06 },
+    uWarmth: { value: 0.035 },
+    uGrain: { value: 0.014 },
+    uTime: { value: 0.0 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uContrast, uSaturation, uWarmth, uGrain, uTime;
+    varying vec2 vUv;
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+    }
+
+    void main() {
+      vec4 texel = texture2D(tDiffuse, vUv);
+      vec3 col = max(texel.rgb, vec3(0.0));
+
+      // Gentle filmic contrast pivot
+      col = pow(col, vec3(uContrast));
+
+      // Split-tone: cool misty slate shadows, warm tungsten/amber highlights
+      float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      vec3 coolShadow = vec3(-0.008, -0.002, 0.014) * (1.0 - smoothstep(0.0, 0.38, lum));
+      vec3 warmHigh = vec3(uWarmth, uWarmth * 0.42, -uWarmth * 0.35) * smoothstep(0.22, 0.95, lum);
+      col = max(col + coolShadow + warmHigh, vec3(0.0));
+
+      // Subtle saturation polish
+      float l2 = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = max(mix(vec3(l2), col, uSaturation), vec3(0.0));
+
+      // Micro 35mm film grain (very subtle, cinema texture)
+      float g = (hash(vUv * 512.0 + fract(uTime * 0.13)) - 0.5) * uGrain;
+      col = max(col + vec3(g), vec3(0.0));
+
+      gl_FragColor = vec4(col, texel.a);
+    }`,
+};
+const gradePass = new ShaderPass(CinemaGradeShader);
+composer.addPass(gradePass);
+
 const outputPass = new OutputPass();
 composer.addPass(outputPass);
 
@@ -211,6 +265,7 @@ scene.add(rimLight);
 const tex = createTextures();
 const terrain = buildTerrainAndRoads(scene, tex);
 const town = buildTownBuildings(scene, tex, terrain.haloAnchors);
+const heroStreet = buildHeroStreet1990s(scene, tex, terrain.haloAnchors);
 const nature = buildNatureAndAtmosphere(scene, tex, {
   dinerX: town.dinerX,
   fallenCenter: town.fallenCenter,
@@ -438,6 +493,10 @@ const PRESETS = {
     pos: [roadCenterX(-12) + 8.5, 4.2, -2],
     tgt: [roadCenterX(-12) - 13, 3.0, -12],
   },
+  hero: {
+    pos: [roadCenterX(-8) + 4.8, 2.35, -7.8],
+    tgt: [roadCenterX(-12) - 9.2, 2.55, -11.8],
+  },
   chowki: {
     pos: [roadCenterX(-14) - 1.5, 4.8, 3],
     tgt: [roadCenterX(-14) + 18, 3.2, -15],
@@ -474,6 +533,7 @@ const PRESETS = {
 
 const TOUR_ORDER = [
   'drone',
+  'hero',
   'highway',
   'diner',
   'chowki',
@@ -503,6 +563,9 @@ const state = {
   exposure: 1.04,
   wetness: 0.62,
   cycleSpeed: 0.085,
+  filmContrast: 1.08,
+  filmWarmth: 0.035,
+  filmGrain: 0.014,
   shadows: true,
 };
 
@@ -669,6 +732,12 @@ function updateAtmosphere(h) {
   });
   town.signMats.forEach((m) => {
     m.emissiveIntensity = lerp(0.06, 0.52, lampFactor);
+  });
+  heroStreet.heroEmissiveMats.forEach((m) => {
+    m.emissiveIntensity = lerp(0.45, 2.8, lampFactor);
+  });
+  heroStreet.signMats.forEach((m) => {
+    m.emissiveIntensity = lerp(0.05, 0.46, lampFactor);
   });
   town.beamMat.opacity = lerp(0.03, 0.22, lampFactor);
   lhBeamMat.uniforms.uOpacity.value = lerp(0.03, 0.26, lampFactor);
@@ -926,6 +995,15 @@ gui.add(state, 'bloomThreshold', 0.4, 1.4, 0.02).name('Bloom Thresh').onChange((
 gui.add(state, 'fogScale', 0.2, 2.2, 0.05).name('Fog Density');
 gui.add(state, 'wetness', 0.2, 1.0, 0.02).name('Asphalt Rough');
 gui.add(state, 'cycleSpeed', 0.0, 0.8, 0.01).name('Day Speed');
+gui.add(state, 'filmContrast', 0.9, 1.35, 0.01).name('Film Contrast').onChange((v) => {
+  gradePass.uniforms.uContrast.value = v;
+});
+gui.add(state, 'filmWarmth', -0.04, 0.12, 0.005).name('Warmth').onChange((v) => {
+  gradePass.uniforms.uWarmth.value = v;
+});
+gui.add(state, 'filmGrain', 0.0, 0.05, 0.002).name('Film Grain').onChange((v) => {
+  gradePass.uniforms.uGrain.value = v;
+});
 gui.add(state, 'shadows').name('Soft Shadows').onChange((v) => {
   renderer.shadowMap.enabled = v;
   sunLight.castShadow = v;
@@ -1111,6 +1189,7 @@ function animate() {
   const lampFactor = updateAtmosphere(state.timeOfDay);
   updateStreetLightPool(lampFactor);
   skyUniforms.uTime.value = elapsed;
+  gradePass.uniforms.uTime.value = elapsed;
 
   // Waving Police Chowki tricolor flag
   town.flagGroup.rotation.y = Math.sin(elapsed * 2.8) * 0.22;
@@ -1172,6 +1251,34 @@ function animate() {
 
   composer.render();
   stats.end();
+}
+
+// Optional reproducible view params (?cam=hero&time=22.5&weather=Rain&nocycle=1)
+const qp = new URLSearchParams(window.location.search);
+if (qp.has('nocycle')) {
+  state.autoCycle = false;
+  el('btnCycle').classList.remove('active');
+}
+if (qp.has('time')) {
+  const qt = parseFloat(qp.get('time'));
+  if (!Number.isNaN(qt)) {
+    state.timeOfDay = clamp(qt, 0, 24);
+    el('timeSlider').value = state.timeOfDay.toFixed(2);
+  }
+}
+if (qp.has('weather') && WEATHERS.includes(qp.get('weather'))) {
+  state.weather = qp.get('weather');
+}
+if (qp.has('cam') && PRESETS[qp.get('cam')]) {
+  const name = qp.get('cam');
+  const p = PRESETS[name];
+  state.activePreset = name;
+  camera.position.set(p.pos[0], p.pos[1], p.pos[2]);
+  controls.target.set(p.tgt[0], p.tgt[1], p.tgt[2]);
+  controls.update();
+  document.querySelectorAll('#camBtns .btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.cam === name);
+  });
 }
 
 // Initial atmosphere & render kick

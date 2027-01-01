@@ -313,19 +313,159 @@ export function createTextures() {
     ctx.fillRect(0, 0, w, h);
   }, { repeat: false });
 
-  const sign = (bg, bd, txt, fg, sub = '') =>
+  // 6. Authentic 1990s Indian Hero Street PBR Maps (Rolling Shutter, Rusted Tin, Stone Drain, Posters, Damp Leaves)
+  const SW = 256, SH = 256;
+  const shH = new Float32Array(SW * SH);
+  for (let y = 0; y < SH; y++) {
+    for (let x = 0; x < SW; x++) {
+      shH[y * SW + x] = 0.5 + Math.sin((y / 12) * Math.PI * 2) * 0.42;
+    }
+  }
+  const shutterMap = makeCanvasTex(SW, SH, (ctx, w, h) => {
+    ctx.fillStyle = '#4e5b61';
+    ctx.fillRect(0, 0, w, h);
+    const r = seeded(601);
+    for (let y = 0; y < h; y += 12) {
+      const g = ctx.createLinearGradient(0, y, 0, y + 12);
+      g.addColorStop(0, '#363f44');
+      g.addColorStop(0.5, '#6d7c82');
+      g.addColorStop(1, '#2d3539');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, y, w, 12);
+    }
+    // Lower rust & road splash grime
+    const gr = ctx.createLinearGradient(0, h - 78, 0, h);
+    gr.addColorStop(0, 'rgba(92,50,28,0)');
+    gr.addColorStop(1, 'rgba(72,38,20,0.68)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, h - 78, w, 78);
+    for (let i = 0; i < 65; i++) {
+      ctx.fillStyle = `rgba(88,46,24,${0.12 + r() * 0.25})`;
+      ctx.fillRect(r() * w, r() * h, 4 + r() * 14, 2 + r() * 5);
+    }
+    // Center padlock bar
+    ctx.fillStyle = '#1f2326';
+    ctx.fillRect(0, h - 22, w, 8);
+  }, { repeat: false });
+  const shutterNormal = heightToNormal(shH, SW, SH, 2.8, false);
+
+  const tinH = new Float32Array(128 * 128);
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0; x < 128; x++) tinH[y * 128 + x] = 0.5 + Math.sin((x / 10) * Math.PI * 2) * 0.45;
+  }
+  const tinMap = makeCanvasTex(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#6c6862';
+    ctx.fillRect(0, 0, w, h);
+    const r = seeded(602);
+    for (let x = 0; x < w; x += 10) {
+      const g = ctx.createLinearGradient(x, 0, x + 10, 0);
+      g.addColorStop(0, '#44413c');
+      g.addColorStop(0.5, '#8a867e');
+      g.addColorStop(1, '#3b3833');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, 0, 10, h);
+    }
+    for (let i = 0; i < 70; i++) {
+      ctx.fillStyle = `rgba(104,48,22,${0.16 + r() * 0.34})`;
+      ctx.fillRect(r() * w, r() * h, 3 + r() * 11, 5 + r() * 20);
+    }
+  }, { rx: 2, ry: 1 });
+  const tinNormal = heightToNormal(tinH, 128, 128, 3.0, true);
+
+  const stoneDrainMap = makeCanvasTex(256, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#3c403a';
+    ctx.fillRect(0, 0, w, h);
+    const r = seeded(603);
+    for (let i = 0; i < 2400; i++) {
+      const v = 42 + Math.floor(r() * 44);
+      ctx.fillStyle = `rgba(${v},${v + 3},${v - 2},0.48)`;
+      ctx.fillRect(r() * w, r() * h, 2, 2);
+    }
+    // Cut-stone slab seams + dark wet mossy gutter band
+    ctx.strokeStyle = 'rgba(16,18,14,0.72)';
+    ctx.lineWidth = 3;
+    for (let x = 0; x <= w; x += 64) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(26,38,18,0.44)';
+    ctx.fillRect(0, h - 28, w, 28);
+  }, { rx: 8, ry: 1 });
+
+  const posterStripMap = makeCanvasTex(256, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    // Faded 1990s handbill trio (no QR, no phones, retro print color blocks)
+    const drawBill = (bx, by, bw, bh, bg, acc, title, sub) => {
+      ctx.fillStyle = bg; ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = 'rgba(30,24,18,0.55)'; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = acc; ctx.fillRect(bx + 4, by + 4, bw - 8, 22);
+      ctx.fillStyle = '#f5eedc'; ctx.font = 'bold 11px Georgia, serif'; ctx.textAlign = 'center';
+      ctx.fillText(title, bx + bw / 2, by + 19);
+      ctx.fillStyle = '#2c221b'; ctx.font = 'bold 10px sans-serif';
+      ctx.fillText(sub, bx + bw / 2, by + 48);
+      ctx.fillRect(bx + 12, by + 62, bw - 24, 3);
+      ctx.fillRect(bx + 16, by + 72, bw - 32, 3);
+    };
+    drawBill(8, 12, 72, 98, '#dfd3b3', '#962b22', 'CINEMA', 'MATINEE 3 PM');
+    drawBill(92, 18, 72, 92, '#d8d8c2', '#1d4c6e', 'CIRCUS', 'BADA MAIDAN');
+    drawBill(176, 10, 72, 102, '#e2c99e', '#3a6134', 'MELA', 'SHUKRAWAR');
+  }, { repeat: false });
+
+  const leafDecalMap = makeCanvasTex(128, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const r = seeded(604);
+    for (let i = 0; i < 42; i++) {
+      ctx.save();
+      ctx.translate(16 + r() * 96, 16 + r() * 96);
+      ctx.rotate(r() * Math.PI * 2);
+      const tone = r();
+      ctx.fillStyle = tone < 0.4 ? 'rgba(66,52,28,0.82)' : (tone < 0.75 ? 'rgba(92,68,32,0.78)' : 'rgba(52,62,28,0.72)');
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 5 + r() * 6, 2.2 + r() * 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }, { repeat: false });
+
+  const busBoardMap = makeCanvasTex(256, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#1f4160'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#e5e0d0'; ctx.lineWidth = 5; ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.fillStyle = '#f2d06b'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('BUS STOP · KALI MARG', w / 2, 34);
+    ctx.fillStyle = '#eae6da'; ctx.font = '14px monospace';
+    ctx.fillText('SHIMLA   06:30  13:00', w / 2, 66);
+    ctx.fillText('DEHRADUN 08:15  16:30', w / 2, 92);
+    ctx.fillText('ESTD. 1984 · PWD', w / 2, 114);
+  }, { repeat: false });
+
+  const sign = (bg, bd, txt, fg, sub = '', smallTxt = '') =>
     makeCanvasTex(512, 128, (ctx, w, h) => {
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
       if (sub) { ctx.fillStyle = sub; ctx.fillRect(0, h / 2, w, h / 2); }
+      // Hand-painted 1990s patina & drip weathering
+      const r = seeded(txt.length * 97 + txt.charCodeAt(0));
+      const gt = ctx.createLinearGradient(0, 0, 0, 34);
+      gt.addColorStop(0, 'rgba(18,14,10,0.42)');
+      gt.addColorStop(1, 'rgba(18,14,10,0)');
+      ctx.fillStyle = gt;
+      ctx.fillRect(0, 0, w, 34);
+      for (let i = 0; i < 24; i++) {
+        ctx.fillStyle = `rgba(38,24,14,${0.08 + r() * 0.14})`;
+        ctx.fillRect(r() * w, 0, 2 + r() * 5, 16 + r() * 38);
+      }
       ctx.strokeStyle = bd;
       ctx.lineWidth = 8;
       ctx.strokeRect(6, 6, w - 12, h - 12);
+      ctx.strokeStyle = 'rgba(20,16,12,0.35)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(14, 14, w - 28, h - 28);
       ctx.fillStyle = fg;
-      ctx.font = '600 44px Georgia, serif';
+      ctx.font = smallTxt ? 'bold 38px Georgia, serif' : 'bold 42px Georgia, serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(txt, w / 2, h / 2 + 2);
+      ctx.fillText(txt, w / 2, smallTxt ? h * 0.42 : h / 2 + 2);
+      if (smallTxt) {
+        ctx.font = 'bold 20px sans-serif';
+        ctx.fillText(smallTxt, w / 2, h * 0.76);
+      }
     }, { repeat: false });
 
   const milestoneMap = makeCanvasTex(128, 128, (ctx, w, h) => {
@@ -350,13 +490,18 @@ export function createTextures() {
     plasterMap, plasterNormal, tileMap, tileNormal,
     sidewalkMap, kerbMap, grassMap, solarMap, doorMap, winFrameMap,
     mistMap, haloMap, milestoneMap, warnMap,
+    shutterMap, shutterNormal, tinMap, tinNormal,
+    stoneDrainMap, posterStripMap, leafDecalMap, busBoardMap,
     signs: {
-      diner: sign('#1b1312', '#d4633a', 'CHAI & DINER', '#f4d69c'),
+      diner: sign('#241512', '#d4823a', 'SHARMA CHAI & DINER', '#f5d89e', '', 'ESTD. 1982 · TEA & BHOJNALAYA'),
       police: sign('#172c48', '#dcd8cc', 'POLICE CHOWKI', '#f2eee4', '#7a2525'),
       clinic: sign('#1c5036', '#e4ece6', 'SWASTHYA CLINIC', '#f4f7f4'),
       school: sign('#1f324b', '#e5dfd0', 'PRATHMIK SCHOOL', '#f2eee4'),
       fuel: sign('#a63022', '#f0e6d2', 'KALI PETROL', '#ffffff'),
       kothi: sign('#1e1b17', '#cfa95e', 'COLONY KOTHI', '#f0d491'),
+      pco: sign('#e2b82e', '#1a1b1d', 'STD · ISD · PCO', '#161616', '', 'PUBLIC TELEPHONE BOOTH'),
+      kirana: sign('#5c211c', '#ecd8aa', 'GUPTA KIRANA', '#f6e7be', '', 'PROVISION & GENERAL STORE'),
+      medical: sign('#1a4a40', '#dfebe6', 'HIMALAYA MEDICAL', '#f2f7f4', '', 'CHEMIST & DRUGGIST'),
     },
   };
 }

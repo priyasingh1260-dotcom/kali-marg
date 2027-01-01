@@ -34,8 +34,8 @@ export function buildTownBuildings(scene, tex, haloAnchors) {
     depthWrite: false,
   });
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x1c1e21, roughness: 0.5, metalness: 0.7 });
-  const pipeMat = new THREE.MeshStandardMaterial({ color: 0xa4a8a8, roughness: 0.62 });
-  const acMat = new THREE.MeshStandardMaterial({ color: 0xc9cbc4, roughness: 0.58 });
+  const pipeMat = new THREE.MeshStandardMaterial({ color: 0x3b3d3e, roughness: 0.72, metalness: 0.55 });
+  const acMat = new THREE.MeshStandardMaterial({ color: 0x7a807d, roughness: 0.74, metalness: 0.35 });
   const potMat = new THREE.MeshStandardMaterial({ color: 0x8f4930, roughness: 0.85 });
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x2c4a26, roughness: 0.88 });
   const globeMat = new THREE.MeshStandardMaterial({
@@ -259,11 +259,11 @@ export function buildTownBuildings(scene, tex, haloAnchors) {
           post.position.set(rx, 0.6 + h + 0.6, d / 2 + 1.78);
           g.add(post);
         }
-        // Outdoor AC compressor unit
-        const ac = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.58, 0.36), acMat);
-        ac.position.set(w * 0.39, 0.6 + h + 1.32, d / 2 + 0.24);
-        ac.castShadow = true;
-        g.add(ac);
+        // 1990s painted metal window cooler / louver vent hood
+        const vent = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.56, 0.42), acMat);
+        vent.position.set(w * 0.39, 0.6 + h + 1.32, d / 2 + 0.24);
+        vent.castShadow = true;
+        g.add(vent);
       }
 
       // Rooftop mumty + ribbed Sintex water tank + DTH dish + optional solar rack
@@ -281,17 +281,35 @@ export function buildTownBuildings(scene, tex, haloAnchors) {
       tank.castShadow = true;
       g.add(tank);
 
-      const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.08, 0.16, 12), acMat);
-      dish.position.set(w * 0.18, 0.6 + th + 0.9, d * 0.12);
-      dish.rotation.set(0.9, 0.4, 0);
-      g.add(dish);
+      // 1990s Doordarshan aluminum Yagi TV antenna (replaces anachronistic DTH dish!)
+      const antGroup = new THREE.Group();
+      antGroup.position.set(w * 0.18, 0.6 + th + 0.65, d * 0.12);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 2.35, 6), acMat);
+      mast.position.y = 1.18; antGroup.add(mast);
+      const boom = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 1.15), acMat);
+      boom.position.set(0, 2.15, 0); antGroup.add(boom);
+      for (const ez of [-0.45, -0.15, 0.15, 0.45]) {
+        const el = new THREE.Mesh(new THREE.BoxGeometry(0.82 - Math.abs(ez) * 0.4, 0.025, 0.025), acMat);
+        el.position.set(0, 2.15, ez); antGroup.add(el);
+      }
+      g.add(antGroup);
 
+      // Authentic 1990s terrace clothesline with hanging muted cotton garments (replaces solar panel!)
       if (solar) {
-        const panel = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.08, 1.55), solarMat);
-        panel.position.set(-w * 0.02, 0.6 + th + 0.62, d * 0.18);
-        panel.rotation.x = 0.28;
-        panel.castShadow = true;
-        g.add(panel);
+        const poleMatW = new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.9 });
+        for (const cx of [-1.2, 1.2]) {
+          const cp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 1.45, 6), poleMatW);
+          cp.position.set(cx, 0.6 + th + 0.72, d * 0.22); cp.castShadow = true; g.add(cp);
+        }
+        const rope = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.02, 0.02), ironMat);
+        rope.position.set(0, 0.6 + th + 1.38, d * 0.22); g.add(rope);
+        [[ -0.68, 0xc7c2b6 ], [ -0.05, 0x455a70 ], [ 0.56, 0x9c5a44 ]].forEach(([cx, col]) => {
+          const cloth = new THREE.Mesh(
+            new THREE.BoxGeometry(0.46, 0.56, 0.03),
+            new THREE.MeshStandardMaterial({ color: col, roughness: 0.92 })
+          );
+          cloth.position.set(cx, 0.6 + th + 1.09, d * 0.22); cloth.castShadow = true; g.add(cloth);
+        });
       }
     }
 
@@ -359,20 +377,32 @@ export function buildTownBuildings(scene, tex, haloAnchors) {
   ];
   specs.forEach(addIndianHouse);
 
-  // Chai & Diner Neon Strip + Outdoor Tables
+  // Chai & Diner Authentic 1990s Timber Fascia + 7 Enamel-Shaded Bare Tungsten Bulbs (replaces LED strip!)
   const dinerX = roadCenterX(-12) - 11.0;
-  const neonMat = new THREE.MeshStandardMaterial({
-    color: 0xff9466,
-    emissive: 0xff5a2e,
-    emissiveIntensity: 2.6,
-  });
-  emissiveMats.push(neonMat);
-  const neon = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 10.6), neonMat);
-  neon.position.set(dinerX, 4.18, -12);
-  scene.add(neon);
-  haloAnchors.push({ x: dinerX, y: 4.2, z: -12, s: 6.5, col: 0xff7040 });
-
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x5e3e28, roughness: 0.8 });
+  const fascia = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 10.8), woodMat);
+  fascia.position.set(dinerX, 4.18, -12);
+  fascia.castShadow = true;
+  scene.add(fascia);
+  const dinerBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xffe4ad,
+    emissive: 0xffa438,
+    emissiveIntensity: 2.5,
+  });
+  emissiveMats.push(dinerBulbMat);
+  for (let i = 0; i < 7; i++) {
+    const bz = -16.5 + i * 1.5;
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.14, 10), ironMat);
+    shade.position.set(dinerX + 0.16, 4.02, bz);
+    scene.add(shade);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), dinerBulbMat);
+    bulb.position.set(dinerX + 0.16, 3.92, bz);
+    scene.add(bulb);
+  }
+  haloAnchors.push({ x: dinerX + 0.2, y: 3.92, z: -12, s: 6.2, col: 0xffad52 });
+  haloAnchors.push({ x: dinerX + 0.2, y: 3.92, z: -15.5, s: 3.6, col: 0xffb866 });
+  haloAnchors.push({ x: dinerX + 0.2, y: 3.92, z: -8.5, s: 3.6, col: 0xffb866 });
+
   for (const dz of [-15, -9]) {
     const tbl = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 1.5), woodMat);
     tbl.position.set(dinerX + 2.1, 0.76, dz); tbl.castShadow = true;
@@ -588,7 +618,7 @@ export function buildTownBuildings(scene, tex, haloAnchors) {
   addCarShell(-28, 33, 1.2, 0x5c5752);
   addCarShell(-37, 35, 0.85, 0x705c3d);
   addCarShell(roadCenterX(-14) + 9.2, -14, 0.0, 0x42573d);
-  addCarShell(roadCenterX(-12) - 9.2, -10, 0.0, 0xc2beb0);
+  addCarShell(roadCenterX(-20.5) - 9.4, -20.5, 0.0, 0xc2beb0);
 
   return {
     litWindowMats, emissiveMats, signMats, flagGroup, lhPivot, beamMat,

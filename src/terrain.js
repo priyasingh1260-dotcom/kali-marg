@@ -195,9 +195,7 @@ export function buildTerrainAndRoads(scene, tex) {
   });
   const eastLen = 38 - (roadCenterX(-4) + 4.2);
   const eRoad = new THREE.Mesh(new THREE.BoxGeometry(eastLen, 0.08, 6.4), sideMat);
-  eRoad.rotation.y = Math.PI / 2;
   eRoad.position.set(roadCenterX(-4) + 4.2 + eastLen / 2, getTerrainY(20, -4) + 0.07, -4);
-  eRoad.geometry = new THREE.BoxGeometry(6.4, 0.08, eastLen);
   eRoad.receiveShadow = true;
   scene.add(eRoad);
 
